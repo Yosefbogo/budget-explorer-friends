@@ -1,0 +1,14 @@
+From: Cash App <cash@square.com>
+To: receipts@example.com
+Subject: Taylor sent you $12.00
+Date: Sun, 15 Nov 2026 11:11:11 -0500
+Message-ID: <cashapp-test@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+X-Forwarded-For: owner@example.com
+
+Taylor sent you $12.00
+
+For: snacks
+
+Cash App

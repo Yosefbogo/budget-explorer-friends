@@ -1,0 +1,19 @@
+From: Toast <receipts@toasttab.com>
+To: receipts@example.com
+Subject: Your receipt from River Cafe
+Date: Wed, 18 Nov 2026 20:15:00 -0500
+Message-ID: <toast-test@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+X-Forwarded-For: owner@example.com
+
+Thanks for dining at River Cafe.
+
+Order #4821
+Nov 18, 2026
+
+Subtotal: $32.00
+Tax: $2.80
+Amount paid: $34.80
+
+Thank you for visiting River Cafe.

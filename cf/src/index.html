@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Budget Explorer</title>
+<script>try{var m=localStorage.getItem("bx-theme");if(m==="light"||m==="dark"||m==="paper")document.documentElement.setAttribute("data-theme",m)}catch(e){}</script>
+<style>
+:root{--font:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+/* Light (high contrast) */
+:root,:root[data-theme=light]{--scheme:light;--bg:#ffffff;--text:#0a0a0b;--text2:#3d434d;--surface:#eef0f3;--border:#59606b;--hairline:#cfd3da;
+ --primary:#111418;--success:#0b6b2e;--danger:#b42318;--accent:#1849c6;--accent-subtle:#e6edff;--on-accent:#ffffff;--tile-bg-l:94%;--tile-fg-l:30%;--bar-l:46%;
+ --dv0:#1d5fe0;--dv1:#c26a00;--dv2:#0a8aa6;--dv3:#7a3fd1;--dv-neg:#d92d20;--dv-other:#6b7280}
+/* Dark (high contrast) */
+:root[data-theme=dark]{--scheme:dark;--bg:#0c0e11;--text:#f5f6f8;--text2:#c3c8d0;--surface:#1b1f25;--border:#9aa1ad;--hairline:#353b45;
+ --primary:#f1f3f6;--success:#4ade80;--danger:#ff8b80;--accent:#8db4ff;--accent-subtle:#16223b;--on-accent:#0c0e11;--tile-bg-l:22%;--tile-fg-l:82%;--bar-l:62%;
+ --dv0:#5b9bff;--dv1:#fbbf24;--dv2:#2fd3ef;--dv3:#b58cff;--dv-neg:#ff6b5e;--dv-other:#9ca3af}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light]):not([data-theme=paper]){--scheme:dark;--bg:#0c0e11;--text:#f5f6f8;--text2:#c3c8d0;--surface:#1b1f25;--border:#9aa1ad;--hairline:#353b45;
+ --primary:#f1f3f6;--success:#4ade80;--danger:#ff8b80;--accent:#8db4ff;--accent-subtle:#16223b;--on-accent:#0c0e11;--tile-bg-l:22%;--tile-fg-l:82%;--bar-l:62%;
+ --dv0:#5b9bff;--dv1:#fbbf24;--dv2:#2fd3ef;--dv3:#b58cff;--dv-neg:#ff6b5e;--dv-other:#9ca3af}}
+/* Paper (warm cream + fine grain, ink colors darkened for contrast) */
+:root[data-theme=paper]{--scheme:light;--bg:#f8f2e4;--text:#2f241c;--text2:#5c4c3f;--surface:#ede3d3;--border:#706052;--hairline:#dbcfbe;
+ --primary:#3b2d23;--success:#2e6630;--danger:#a52a1c;--accent:#8a2f4b;--accent-subtle:#ede1cf;--on-accent:#f8f2e4;--tile-bg-l:90%;--tile-fg-l:28%;--bar-l:42%;
+ --dv0:#2b5a9e;--dv1:#a65a00;--dv2:#1d7469;--dv3:#6c3f9c;--dv-neg:#c0392b;--dv-other:#7d6e5f;
+ --paper-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .12 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+:root[data-theme=paper],:root[data-theme=paper] body,:root[data-theme=paper] .bx-root{background-image:var(--paper-grain)!important}
+:root[data-theme=paper] ::selection{background:#eac43c66}
+html{color-scheme:var(--scheme);-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);overflow-x:hidden;overflow-x:clip;max-width:100vw}
+*,*::before,*::after{box-sizing:border-box}
+.bx-page{max-width:1200px;margin:0 auto;padding:0;min-width:0}
+.bx-top{max-width:1200px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 16px 2px;min-height:44px}
+.bx-top h1{margin:0;font-size:16px;line-height:20px;font-weight:650;letter-spacing:-0.01em}
+.bx-theme{display:inline-flex;gap:0;padding:0;border-radius:0;background:transparent;border:none}
+.bx-theme button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text2);font:500 13px var(--font);cursor:pointer;transition:background-color .15s,color .15s}
+.bx-theme svg{display:block;width:16px;height:16px;pointer-events:none}
+.bx-theme button svg{width:19px;height:19px}
+.bx-theme-options{position:relative;display:grid;place-items:center;width:32px;min-height:44px;border-radius:8px;color:var(--text2)}
+.bx-theme-options select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.bx-theme-options:focus-within{outline:2px solid var(--accent)}
+.bx-theme button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (hover: hover) and (pointer: fine){.bx-theme button:hover{color:var(--text);background:var(--surface)}}
+@media (max-width:640px){.bx-top{padding:4px 16px 0}}
+/* Taps: no Android blue tap flash or a focus ring left behind after a tap. Keyboard focus still shows. */
+button,a,input,select,textarea,label,summary,[role=button],[role=checkbox],[role=tab],[role=menuitem],[role=menuitemradio]{-webkit-tap-highlight-color:transparent}
+.bx-ledger-touch,.bx-ledger-touch *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+:focus:not(:focus-visible){outline:none}
+section[aria-label="Live budget"] :is(button,a[href],summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* A quick, subtle press instead: dim while held. Primary buttons also press in slightly. */
+section[aria-label="Live budget"] :is(button,a[href],summary){transition:opacity .12s ease,transform .12s ease,background-color .15s ease,border-color .15s ease}
+section[aria-label="Live budget"] :is(button:not(:disabled),a[href],summary):active{opacity:.72}
+section[aria-label="Live budget"] .bx-press:not(:disabled):active{opacity:1;transform:scale(.98);filter:brightness(.95)}
+section[aria-label="Live budget"] .bx-option:not(:disabled):active{opacity:1;filter:brightness(.96)}
+@media (prefers-reduced-motion:reduce){section[aria-label="Live budget"] :is(button,a,summary){transition:none}section[aria-label="Live budget"] .bx-press:active{transform:none}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>/*__BOOT__*/</script>
+</body>
+</html>

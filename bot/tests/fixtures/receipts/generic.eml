@@ -1,0 +1,14 @@
+From: "Corner Cafe" <receipts@cornercafe.test>
+To: receipts@example.com
+Subject: Receipt from Corner Cafe
+Date: Thu, 12 Nov 2026 12:30:00 -0500
+Message-ID: <generic-test@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+X-Forwarded-For: owner@example.com
+
+Thanks for visiting Corner Cafe.
+
+Total: $7.25
+
+November 12, 2026

@@ -1,0 +1,31 @@
+{
+  "name": "budget-explorer",
+  "private": true,
+  "description": "Personal budget app on Cloudflare Workers with Plaid bank sync",
+  "scripts": {
+    "build": "npm ci --prefix cf && python3 cf/build.py --runtime-data",
+    "test": "npm run build && npm run typecheck && node tests/worker_runtime.test.mjs && node tests/books_api.test.mjs && node tests/trip_api.test.mjs && node tests/trip_ui.test.mjs && node --test tests/income_source.test.mjs tests/migrations.test.mjs tests/monthly_trips.test.mjs && node tests/receipts_inbox.test.mjs && node tests/transaction_row_note.test.mjs && npm ci --prefix bot && node --import ./bot/tests/register-workers-stub.js tests/entry.test.mjs && npm test --prefix bot",
+    "typecheck": "npx --prefix cf tsc -p cf/tsconfig.json",
+    "test:built": "npm run typecheck && node tests/worker_runtime.test.mjs && node tests/books_api.test.mjs && node tests/trip_api.test.mjs && node --test tests/income_source.test.mjs tests/migrations.test.mjs tests/monthly_trips.test.mjs && node tests/receipts_inbox.test.mjs",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.164.0"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "postal-mime": "^2.7.6"
+  },
+  "cloudflare": {
+    "bindings": {
+      "PLAID_CLIENT_ID": {
+        "description": "Your **client_id** from the Plaid dashboard: [Developers → Keys](https://dashboard.plaid.com/developers/keys)."
+      },
+      "PLAID_SECRET": {
+        "description": "Your **Production** secret from the same Plaid page. Keep it private."
+      }
+    }
+  }
+}

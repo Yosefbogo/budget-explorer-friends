@@ -1,0 +1,11 @@
+{
+ "_about": "Household notes for the AI helper. Start empty; fill them in on More -> Settings (trips and notes for the AI).",
+ "start_date": "",
+ "trips": [],
+ "conventions": [
+  "Spending dated inside a trip window is filed as that trip.",
+  "A booking made before a trip belongs to that trip when the transaction details identify it. The merchant or the booking date alone does not establish which trip it was for.",
+  "\"Transfer\" and \"Card Payment\" are only for moving money between the household's own accounts or paying a credit card bill. Purchases, donations and card fees are never transfers; annual card fees are \"Annual Card Fees\"."
+ ],
+ "merchant_hints": []
+}

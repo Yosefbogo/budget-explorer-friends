@@ -1,0 +1,40 @@
+# Budget Explorer: one Cloudflare Worker (website + bank sync).
+# The "Deploy to Cloudflare" button creates the database, the two key-value stores and the
+# Workers AI binding in your account and replaces the placeholder IDs below with yours.
+#
+# Sign-in values (TEAM_DOMAIN, POLICY_AUD) are added in the Cloudflare dashboard after the
+# first deploy (README, Step 5). keep_vars keeps them when the app updates.
+# Plaid keys are secrets (PLAID_CLIENT_ID, PLAID_SECRET); they never go in this file.
+
+name = "budget-explorer"
+main = "worker/entry.js"
+compatibility_date = "2026-11-01"
+keep_vars = true
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "budget-db"
+database_id = "f897e500-c01b-4a83-85cf-8800fffacf63"
+migrations_dir = "migrations"
+
+# Website preferences (per signed-in person).
+[[kv_namespaces]]
+binding = "BX_PREFS"
+id = "ac4ecde61cda488295e7da099cc0bf76"
+
+# Bank sync bookkeeping (Plaid logins, sync flags).
+[[kv_namespaces]]
+binding = "KV"
+id = "e1215044f5fe477f88c80306d0d28551"
+
+# Cloudflare Workers AI (free daily allowance). Used by the optional AI helper.
+[ai]
+binding = "AI"
+
+# Once a day: refresh banks and the travel exchange rate. 11:30 UTC.
+[triggers]
+crons = ["30 11 * * *"]

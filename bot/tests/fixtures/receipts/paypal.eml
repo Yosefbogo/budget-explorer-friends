@@ -1,0 +1,15 @@
+From: "PayPal" <service@paypal.com>
+To: receipts@example.com
+Subject: You received $30.00 USD from Pat Morgan
+Date: Sat, 14 Nov 2026 08:00:00 -0500
+Message-ID: <paypal-test@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+X-Forwarded-For: owner@example.com
+
+You received $30.00 USD from Pat Morgan.
+
+Merchant: Pat Morgan
+Total: $30.00 USD
+
+PayPal

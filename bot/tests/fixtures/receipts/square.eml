@@ -1,0 +1,17 @@
+From: Square <receipts@squareup.com>
+To: receipts@example.com
+Subject: Receipt from Hilltop Market
+Date: Mon, 16 Nov 2026 13:20:00 -0500
+Message-ID: <square-test@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+X-Forwarded-For: owner@example.com
+
+Hilltop Market
+
+Amount paid: $8.75
+Total: $8.75
+
+November 16, 2026
+
+Thanks for your purchase.

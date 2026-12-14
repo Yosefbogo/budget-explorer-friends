@@ -1,0 +1,19 @@
+From: "Amazon.com" <auto-confirm@amazon.com>
+To: receipts@example.com
+Subject: Your Amazon.com order of USB-C cable
+Date: Fri, 13 Nov 2026 16:45:00 -0500
+Message-ID: <amazon-test@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+X-Forwarded-For: owner@example.com
+
+Hello,
+
+Order Date: November 13, 2026
+Order #: 111-2222222-3333333
+
+USB-C cable
+
+Order Total: $9.99
+
+Thank you for shopping at Amazon.com

@@ -1,0 +1,187 @@
+// Pure helpers for the Gmail-style Receipts inbox (ReceiptsPage.tsx). No React, no network,
+// so tests/receipts_inbox.test.mjs can check them directly.
+
+export type InboxMatch = {
+  id?: number;
+  receipt_id?: number;
+  transaction_id?: string;
+  score?: number | null;
+  status?: string;
+  txn_posted?: string | null;
+  txn_amount?: number | null;
+  txn_name?: string | null;
+  txn_merchant?: string | null;
+  txn_category?: string | null;
+};
+
+export type InboxReceipt = {
+  id: number;
+  received_at?: string | null;
+  from_addr?: string | null;
+  subject?: string | null;
+  amount?: number | null;
+  txn_date?: string | null;
+  merchant?: string | null;
+  counterparty?: string | null;
+  memo?: string | null;
+  currency?: string | null;
+  direction?: string | null;
+  parse_status?: string | null;
+  match_status?: string | null;
+  dismissed?: number | null;
+  matches?: InboxMatch[];
+};
+
+// "Chase <no.reply@chase.com>" or "no.reply@chase.com" -> { name, address }.
+export function parseFrom(from?: string | null): { name: string; address: string } {
+  const raw = String(from || "").trim();
+  if (!raw) return { name: "", address: "" };
+  const angle = raw.match(/^(.*?)<\s*([^<>\s]+@[^<>\s]+)\s*>$/);
+  if (angle) return { name: angle[1].trim().replace(/^["']|["']$/g, ""), address: angle[2] };
+  if (/^[^\s@]+@[^\s@]+$/.test(raw)) return { name: "", address: raw };
+  return { name: raw, address: "" };
+}
+
+// A readable name from an address when the email has no display name:
+// "no.reply.alerts@chase.com" -> "Chase", "auto-confirm@amazon.com" -> "Amazon".
+export function nameFromAddress(address: string): string {
+  const domain = (address.split("@")[1] || "").toLowerCase();
+  if (!domain) return "";
+  const parts = domain.split(".").filter(Boolean);
+  const generic = new Set(["com", "net", "org", "co", "us", "io", "app", "test", "mail", "email", "ealerts", "alerts"]);
+  let pick = "";
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (!generic.has(parts[i])) { pick = parts[i]; break; }
+  }
+  if (!pick) pick = parts[0] || "";
+  return pick ? pick.charAt(0).toUpperCase() + pick.slice(1) : "";
+}
+
+function clean(s?: string | null): string {
+  return String(s || "").replace(/\s+/g, " ").trim();
+}
+
+function isEmailish(s: string): boolean {
+  return /@/.test(s) || /^(no-?reply|noreply|donotreply)/i.test(s);
+}
+
+// The sender line in the inbox. The merchant or counterparty the parser found reads best
+// ("Zelle", "Amazon"); then the From display name; then a name guessed from the address.
+export function senderName(row: InboxReceipt): string {
+  const from = parseFrom(row.from_addr);
+  const candidates = [clean(row.counterparty), clean(row.merchant), clean(from.name)];
+  for (const c of candidates) if (c && !isEmailish(c)) return c;
+  const guessed = nameFromAddress(from.address || clean(row.from_addr));
+  if (guessed) return guessed;
+  if (row.parse_status === "gmail_verify") return "Gmail";
+  return "Receipt";
+}
+
+export function senderInitial(name: string): string {
+  const m = String(name || "").match(/[\p{L}\p{N}]/u);
+  return m ? m[0].toUpperCase() : "?";
+}
+
+// Stable hue per sender so each sender keeps the same avatar color.
+export function senderHue(name: string): number {
+  const s = String(name || "").toLowerCase();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h % 360;
+}
+
+const ET = "America/New_York";
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function etParts(d: Date): { y: number; m: number; day: number; ymd: string } {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: ET, year: "numeric", month: "2-digit", day: "2-digit" });
+  const ymd = f.format(d);
+  return { y: Number(ymd.slice(0, 4)), m: Number(ymd.slice(5, 7)), day: Number(ymd.slice(8, 10)), ymd };
+}
+
+function parseWhen(iso?: string | null): Date | null {
+  const s = String(iso || "").trim();
+  if (!s) return null;
+  // A bare date (YYYY-MM-DD) is a day, not midnight UTC: read it as noon ET so it never slips a day.
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T12:00:00-05:00") : new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+// Gmail's right-hand time: "3:41 PM" today, "Dec 3" this year, "Dec 3, 2025" before that.
+export function inboxTime(iso: string | null | undefined, now: Date = new Date()): string {
+  const d = parseWhen(iso);
+  if (!d) return "";
+  const a = etParts(d), b = etParts(now);
+  if (a.ymd === b.ymd) {
+    return new Intl.DateTimeFormat("en-US", { timeZone: ET, hour: "numeric", minute: "2-digit" }).format(d);
+  }
+  const md = MONTHS_SHORT[a.m - 1] + " " + a.day;
+  return a.y === b.y ? md : md + ", " + a.y;
+}
+
+// The opened email's date line: "Mon, Dec 7, 2026, 3:41 PM".
+export function fullTime(iso: string | null | undefined): string {
+  const d = parseWhen(iso);
+  if (!d) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso).trim())) {
+    const a = etParts(d);
+    return MONTHS_SHORT[a.m - 1] + " " + a.day + ", " + a.y;
+  }
+  return new Intl.DateTimeFormat("en-US", { timeZone: ET, weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(d);
+}
+
+export type ChipKind = "matched" | "suggested" | "ambiguous" | "unmatched" | "not_receipt" | "deleted";
+
+export function activeMatches(row: InboxReceipt): InboxMatch[] {
+  return (row.matches || []).filter((m) => m.status !== "rejected");
+}
+
+export function chipKind(row: InboxReceipt): ChipKind {
+  if (row.dismissed) return "deleted";
+  if (row.parse_status === "gmail_verify") return "not_receipt";
+  const list = row.matches || [];
+  if (row.match_status === "matched" || list.some((m) => m.status === "accepted")) return "matched";
+  if (row.match_status === "suggested" || list.some((m) => m.status === "suggested")) return "suggested";
+  if (row.match_status === "ambiguous" || list.some((m) => m.status === "ambiguous")) return "ambiguous";
+  return "unmatched";
+}
+
+export function bestMatch(row: InboxReceipt): InboxMatch | null {
+  const list = activeMatches(row);
+  return list.find((m) => m.status === "accepted") || list.find((m) => m.status === "suggested") || list[0] || null;
+}
+
+// Gmail-style bold: anything not yet matched to a transaction (and not a setup email).
+export function isBold(row: InboxReceipt): boolean {
+  const k = chipKind(row);
+  return k === "unmatched" || k === "suggested" || k === "ambiguous";
+}
+
+export function matchesQuery(row: InboxReceipt, query: string): boolean {
+  const q = clean(query).toLowerCase();
+  if (!q) return true;
+  const hay = [row.subject, row.from_addr, row.merchant, row.counterparty, row.memo, row.amount == null ? "" : String(row.amount),
+    row.amount == null ? "" : Number(row.amount).toFixed(2),
+    ...activeMatches(row).map((m) => (m.txn_merchant || "") + " " + (m.txn_name || ""))].map((s) => clean(s).toLowerCase()).join(" \n ");
+  return q.split(" ").every((word) => hay.includes(word));
+}
+
+// ?email=<id> opens one email, so the phone's Back button returns to the inbox.
+export function emailIdFromSearch(search: string): number | null {
+  try {
+    const v = new URLSearchParams(search || "").get("email");
+    if (!v || !/^\d+$/.test(v)) return null;
+    const n = Number(v);
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function searchWithEmail(search: string, id: number | null): string {
+  const p = new URLSearchParams(search || "");
+  if (id == null) p.delete("email");
+  else p.set("email", String(id));
+  const s = p.toString();
+  return s ? "?" + s : "";
+}

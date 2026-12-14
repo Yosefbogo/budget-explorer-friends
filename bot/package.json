@@ -1,0 +1,11 @@
+{
+  "name": "budget-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./tests/register-workers-stub.js --test --test-concurrency=1 --disable-warning=ExperimentalWarning"
+  },
+  "dependencies": {
+    "postal-mime": "^2.7.6"
+  }
+}

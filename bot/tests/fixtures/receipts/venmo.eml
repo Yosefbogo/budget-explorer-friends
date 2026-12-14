@@ -1,0 +1,14 @@
+From: Venmo <venmo@venmo.com>
+To: receipts@example.com
+Subject: Jordan Lee paid you $15.00
+Date: Mon, 16 Nov 2026 19:40:00 -0500
+Message-ID: <venmo-test@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+X-Forwarded-For: owner@example.com
+
+Jordan Lee paid you $15.00
+
+Note: car wash
+
+See the payment in Venmo.
