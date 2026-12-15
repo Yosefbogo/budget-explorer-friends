@@ -73,16 +73,27 @@ Plaid account.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Yosefbogo/budget-explorer-friends)
 
-1. Tap the orange **Deploy to Cloudflare** button above.
-2. Sign in to Cloudflare if it asks.
-3. It asks you to connect GitHub. Tap **Connect**, sign in to GitHub, and tap
-   **Authorize** (or **Install**). This lets Cloudflare make your own copy of the app in
-   your GitHub account.
-4. You'll see a setup page. **Leave every name as it is.** Only fill in these two boxes:
-   - **PLAID_CLIENT_ID**: paste the **client_id** from Step 3
-   - **PLAID_SECRET**: paste the **Production secret** from Step 3
-5. Tap **Create and deploy** (or **Deploy**).
-6. Wait about 3 to 5 minutes. When it's finished you'll see a green check and a web
+1. Tap the orange **Deploy to Cloudflare** button above and sign in to Cloudflare.
+2. You'll see **Set up your application**. Fill it in from top to bottom:
+   - **Git account:** tap **New GitHub connection**, sign in to GitHub, and tap
+     **Authorize** (or **Install**). This lets Cloudflare make your own copy of the app
+     in your GitHub account.
+   - **Create private Git repository:** tick this box.
+   - **Project name:** leave `budget-explorer`.
+   - **KV namespace (there are two):** leave both on **+ Create new**, but give them
+     **different names**, or the deploy fails:
+     - first one: `budget-explorer-prefs`
+     - second one: `budget-explorer-sync`
+   - **D1 database:** leave **+ Create new** and the name `budget-db`. Leave **Database
+     location hint** and **Enable read replication** as they are.
+   - **PLAID_CLIENT_ID:** paste the **client_id** from Step 3.
+   - **PLAID_SECRET:** paste the **Production secret** from Step 3.
+   - **Build command**, **Deploy command**, **Preview command:** leave them as they are.
+   - **Enable Preview builds:** leave off.
+   - **Protect with Cloudflare Access:** leave off for now. Step 5 does this.
+   - **Advanced settings:** don't change anything.
+3. Tap **Deploy**.
+4. Wait about 3 to 5 minutes. When it's finished you'll see a green check and a web
    address that ends in **`.workers.dev`**. Copy that address and save it somewhere.
    That's your site.
 
