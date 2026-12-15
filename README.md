@@ -59,15 +59,17 @@ Plaid is the company that banking apps use to connect to banks. You need your ow
 Plaid account.
 
 1. Go to **https://dashboard.plaid.com/signup** and make an account.
-2. When it asks what you're building, say: **a personal budgeting app for my own household.**
-3. Plaid may ask for a few more details before it lets you connect real banks (your
-   name, address, and how the app will be used). Answer honestly: it's a personal app,
-   only for you.
-4. In the Plaid dashboard, open **Developers**, then **Keys**.
+2. A new account can only use pretend banks ("Sandbox"). To connect your real banks, tap
+   **Try for free** in the **Free trial** box on the Plaid home page. It gives you 10 bank
+   connections for free.
+3. Plaid asks a few questions. Say it's **a personal budgeting app for my own household**,
+   only for you. Answer the rest honestly.
+4. Go to **https://dashboard.plaid.com/developers/keys**.
 5. Keep this page open. In Step 4 you'll copy two things from it:
    - **client_id**
-   - **Production secret** (if Production isn't available yet, Plaid hasn't finished
-     approving your account; wait for their email)
+   - **Production secret** (if there's no Production secret yet, Plaid hasn't finished
+     the free trial setup; wait for their email, or try the app first with pretend banks:
+     see "Trying it without a real bank" near the end)
 
 ## Step 4: Press the button
 
