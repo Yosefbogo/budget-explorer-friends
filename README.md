@@ -166,9 +166,20 @@ It opens like an app.
 
 ## Getting updates
 
-Your copy doesn't change by itself, so nothing breaks unexpectedly. When the person who
-shared this tells you there's a new version, ask them to walk you through updating. Your
-data isn't touched by an update.
+Your copy updates itself. Every Monday it checks for a new released version, and if
+there is one, it saves it to your GitHub copy. Cloudflare then updates your site within
+a few minutes. Your data and your settings aren't touched.
+
+**Update right now:** open your copy on **github.com**, tap the **Actions** tab, then
+**Update Budget Explorer**, then **Run workflow**, then the green **Run workflow** button.
+
+**Stop automatic updates:** same place, tap **⋯** (top right), then **Disable workflow**.
+You can still update by hand with **Run workflow** after turning it back on.
+
+**What updates can do:** an update replaces the app's code with the version the person
+who shared this has released. That code runs next to your bank data, so only keep
+updates on if you trust them. To check before updating, turn automatic updates off and
+ask them what changed.
 
 ## Trying it without a real bank (optional)
 

@@ -1,0 +1,40 @@
+# Keeps your copy of Budget Explorer up to date.
+# Every Monday (or when you tap "Run workflow" on the Actions tab) it downloads the
+# released version, keeps your own settings, and saves the change. Cloudflare then
+# redeploys your site by itself. Your data is never touched.
+# To stop automatic updates: Actions tab -> "Update Budget Explorer" -> ... -> Disable workflow.
+name: Update Budget Explorer
+
+on:
+  schedule:
+    - cron: "23 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-budget-explorer
+  cancel-in-progress: false
+
+jobs:
+  update:
+    # Never runs in the original repository, only in copies.
+    if: github.repository != 'Yosefbogo/budget-explorer-friends'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the latest released version
+        run: bash scripts/update_from_upstream.sh
+      - name: Save the update
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Already up to date. Nothing to do."
+            exit 0
+          fi
+          git -c user.name="Budget Explorer updater" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Update Budget Explorer to the latest released version"
+          git push
+          echo "Updated. Cloudflare will redeploy your site in a few minutes."
