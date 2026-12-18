@@ -21,49 +21,60 @@ type SettingsItem = { id: string; title: string; subtitle: string; icon: React.R
 );
 type SettingsGroup = { label: string; items: SettingsItem[] };
 
+// Reworked 2026-12-18: money you have first (net worth, banks), then how the budget counts,
+// trips, AI, data, and the AI test last under Advanced.
 const SETTINGS_GROUPS: SettingsGroup[] = [
-  { label: "Money", items: [
-    { id: "accounts", title: "Accounts", subtitle: "Net worth and linked banks", kind: "settings",
+  { label: "Your money", items: [
+    { id: "networth", title: "Net worth", subtitle: "What you have minus what you owe", kind: "settings",
+      icon: <><path d="M4 19h16" /><path d="M6 15l4-4 3 3 5-6" /></> },
+    { id: "banks", title: "Banks", subtitle: "Linked banks and syncing", kind: "settings",
       icon: <><path d="M3 21h18M5 21V10l7-6 7 6v11" /><path d="M10 21v-5h4v5" /></> },
+    { id: "rename-accounts", title: "Account names", subtitle: "Short names for accounts", kind: "settings",
+      icon: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></> },
+  ] },
+  { label: "Budget", items: [
     { id: "budget-start", title: "Budget start", subtitle: "The day your budget counts from", kind: "settings",
       icon: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></> },
     { id: "income-sources", title: "Income sources", subtitle: "Choices for filing deposits", kind: "settings",
       icon: <><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M4 21h16" /></> },
-    { id: "rename-accounts", title: "Rename accounts", subtitle: "Short names for accounts", kind: "settings",
-      icon: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></> },
+    { id: "categories", title: "Categories", subtitle: "See, rename, or merge categories", kind: "page", slug: "categories",
+      icon: <path d="M3 4h8l10 10-8 8L3 12zM7 8h1" /> },
+    { id: "rules", title: "Rules", subtitle: "Auto-file new charges", kind: "page", slug: "rules",
+      icon: <><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="9" cy="6" r="2" fill="var(--surface)" /><circle cx="15" cy="12" r="2" fill="var(--surface)" /><circle cx="9" cy="18" r="2" fill="var(--surface)" /></> },
   ] },
   { label: "Trips", items: [
     { id: "trips", title: "Trips", subtitle: "Trip dates and Trip Mode", kind: "settings",
       icon: <><path d="M2 16l20-7-3 8-6 1-4 4-1-4-4-1z" /></> },
   ] },
   { label: "AI", items: [
-    { id: "notes", title: "Notes for the AI", subtitle: "How your household files things", kind: "settings",
-      icon: <><path d="M5 4h14v12H9l-4 4z" /><path d="M8 8h8M8 12h5" /></> },
     { id: "ai-filing", title: "AI filing", subtitle: "Auto-filing and the monthly AI limit", kind: "settings",
       icon: <><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8Z" /><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9Z" /></> },
+    { id: "notes", title: "Notes for the AI", subtitle: "How your household files things", kind: "settings",
+      icon: <><path d="M5 4h14v12H9l-4 4z" /><path d="M8 8h8M8 12h5" /></> },
     { id: "connect-ai", title: "Connect an AI", subtitle: "Ask about your budget in another app", kind: "settings",
       icon: <path d="m10 13 4-4m-6 3-2 2a3 3 0 0 0 4 4l3-3m-2-6 3-3a3 3 0 0 1 4 4l-2 2" /> },
+  ] },
+  { label: "Data", items: [
+    { id: "receipts", title: "Receipts", subtitle: "Receipt emails and matches", kind: "page", slug: "receipts",
+      icon: <><path d="M6 3h12v18l-2-1.2-2 1.2-2-1.2-2 1.2-2-1.2-2 1.2z" /><path d="M9 8h6M9 12h6M9 16h4" /></> },
+    { id: "data", title: "Import & export", subtitle: "Download or import transactions", kind: "page", slug: "data",
+      icon: <path d="M12 3v13m-5-5 5 5 5-5M4 20h16" /> },
+    { id: "archive", title: "Archive", subtitle: "Kept out of the books", kind: "page", slug: "archive",
+      icon: <><path d="M4 8v12h16V8M3 4h18v4H3zM10 12h4" /></> },
+  ] },
+  { label: "Advanced", items: [
     { id: "ai-test", title: "AI test", subtitle: "How well would an AI file your charges?", kind: "page", slug: "ai-test",
       icon: <><circle cx="12" cy="12" r="9" /><path d="m9 12 2 2 4-4" /></> },
   ] },
-  { label: "Tools", items: [
-    { id: "rules", title: "Rules", subtitle: "Auto-file new charges", kind: "page", slug: "rules",
-      icon: <><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="9" cy="6" r="2" fill="var(--surface)" /><circle cx="15" cy="12" r="2" fill="var(--surface)" /><circle cx="9" cy="18" r="2" fill="var(--surface)" /></> },
-    { id: "categories", title: "Categories", subtitle: "See, rename, or merge categories", kind: "page", slug: "categories",
-      icon: <path d="M3 4h8l10 10-8 8L3 12zM7 8h1" /> },
-    { id: "receipts", title: "Receipts", subtitle: "Receipt emails and matches", kind: "page", slug: "receipts",
-      icon: <><path d="M6 3h12v18l-2-1.2-2 1.2-2-1.2-2 1.2-2-1.2-2 1.2z" /><path d="M9 8h6M9 12h6M9 16h4" /></> },
-    { id: "archive", title: "Archive", subtitle: "Kept out of the books", kind: "page", slug: "archive",
-      icon: <><path d="M4 8v12h16V8M3 4h18v4H3zM10 12h4" /></> },
-    { id: "data", title: "Import & export", subtitle: "Download or import transactions", kind: "page", slug: "data",
-      icon: <path d="M12 3v13m-5-5 5 5 5-5M4 20h16" /> },
-  ] },
 ];
+// Old links: ?section=accounts (the former Accounts section) opens Net worth and Banks.
+const SECTION_ALIASES: Record<string, string[]> = { accounts: ["networth", "banks"] };
 const ALL_ITEMS: SettingsItem[] = SETTINGS_GROUPS.flatMap((g) => g.items);
 
 function sectionFromUrl(): string {
   try {
-    const want = new URLSearchParams(window.location.search).get("section") || "";
+    const raw = new URLSearchParams(window.location.search).get("section") || "";
+    const want = SECTION_ALIASES[raw] ? SECTION_ALIASES[raw][0] : raw;
     if (ALL_ITEMS.some((x) => x.id === want && x.kind === "settings")) return want;
     // Former More pages: ?section=rules etc. still scrolls to that row.
     if (ALL_ITEMS.some((x) => x.id === want)) return want;
@@ -74,7 +85,10 @@ function sectionFromUrl(): string {
 // Every section starts closed; only the one named in ?section= opens.
 function initialOpen(): Record<string, boolean> {
   const want = sectionFromUrl();
-  return want ? { [want]: true } : {};
+  let raw = "";
+  try { raw = new URLSearchParams(window.location.search).get("section") || ""; } catch (e) {}
+  const ids = SECTION_ALIASES[raw] || (want ? [want] : []);
+  return Object.fromEntries(ids.map((id) => [id, true]));
 }
 
 function item(id: string): SettingsItem {
@@ -112,7 +126,7 @@ function RowText(props: { title: string; subtitle: string }) {
 }
 
 // A settings section: a row that opens its content below it, with a height animation.
-function Collapsible(props: { item: SettingsItem; open: boolean; onToggle: () => void; divider: boolean; children?: React.ReactNode }) {
+function Collapsible(props: { item: SettingsItem; open: boolean; onToggle: () => void; divider: boolean; subtitle?: string; children?: React.ReactNode }) {
   const { item } = props;
   const bodyId = "settings-" + item.id + "-body";
   return (
@@ -121,7 +135,7 @@ function Collapsible(props: { item: SettingsItem; open: boolean; onToggle: () =>
       <h3 style={{ margin: 0 }}>
         <button type="button" aria-expanded={props.open} aria-controls={bodyId} onClick={props.onToggle} style={rowButton}>
           <IconBubble>{item.icon}</IconBubble>
-          <RowText title={item.title} subtitle={item.subtitle} />
+          <RowText title={item.title} subtitle={props.subtitle || item.subtitle} />
           <span aria-hidden="true" data-settings-motion="" style={{ display: "inline-flex", color: "var(--text2)", transform: props.open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform " + MOTION }}>
             <Icon size={18}><path d="m6 9 6 6 6-6" /></Icon>
           </span>
@@ -181,15 +195,6 @@ function ConnectAi() {
   </>;
 }
 
-// The old Accounts tab: net worth (hidden behind "Show net worth") and linked banks.
-function AccountsSection() {
-  return (
-    <>
-      <NetWorthPage />
-      <div style={{ marginTop: 8 }}><BanksPage /></div>
-    </>
-  );
-}
 
 const row: React.CSSProperties = { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" };
 type AiFileStatus = {
@@ -306,6 +311,7 @@ export default function SettingsPage() {
   const nick = (a: Account) => (a.mask || "").trim().toUpperCase();
   const linkedKeys = new Set(accounts.map(nick).filter(Boolean));
   const spendCats = categories.filter((c) => !c.income && !c.internal).map((c) => c.name);
+  const nickCount = Object.keys(s.account_nicknames).length;
 
   return (
     <div style={{ ...pageStyle, gap: 22, paddingBottom: 90 }}>
@@ -314,35 +320,16 @@ export default function SettingsPage() {
       {header}
       <Banner text={error} />
 
-      <Group label="Money">
-        <Collapsible divider={false} item={item("accounts")} open={!!open.accounts} onToggle={() => toggle("accounts")}>
-          {open.accounts && <AccountsSection />}
+      <Group label="Your money">
+        <Collapsible divider={false} item={item("networth")} open={!!open.networth} onToggle={() => toggle("networth")}>
+          {open.networth && <NetWorthPage inline />}
         </Collapsible>
 
-        <Collapsible divider={true} item={item("budget-start")} open={!!open["budget-start"]} onToggle={() => toggle("budget-start")}>
-          <label style={label} htmlFor="set-start">Start date</label>
-          <input id="set-start" type="date" value={s.start_date} onChange={(e) => patch({ start_date: e.target.value })} style={field} />
-          <label style={label} htmlFor="set-start-name">What started it</label>
-          <input id="set-start-name" maxLength={40} placeholder="the move" value={s.start_name} onChange={(e) => patch({ start_name: e.target.value })} style={field} />
-          <p style={{ ...muted, marginTop: 6 }}>Filters will say “Since {s.start_name || "…"}” and “Before {s.start_name || "…"}” ({s.start_date ? prettyDate(s.start_date) : "no date"}).</p>
+        <Collapsible divider={true} item={item("banks")} open={!!open.banks} onToggle={() => toggle("banks")}>
+          {open.banks && <BanksPage />}
         </Collapsible>
 
-        <Collapsible divider={true} item={item("income-sources")} open={!!open["income-sources"]} onToggle={() => toggle("income-sources")}>
-          <div style={row}>
-            {s.income_sources.map((src) => (
-              <span key={src} style={{ display: "inline-flex", alignItems: "center", gap: 4, border: "1px solid var(--border)", borderRadius: 18, padding: "4px 4px 4px 12px", fontSize: 14 }}>
-                {src}
-                <button type="button" aria-label={"Remove " + src} onClick={() => patch({ income_sources: s.income_sources.filter((x) => x !== src) })} style={{ border: 0, background: "transparent", color: "var(--text2)", width: 30, height: 30, fontSize: 18, cursor: "pointer" }}>×</button>
-              </span>
-            ))}
-          </div>
-          <form style={{ ...row, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); const v = newSource.trim(); if (v && !s.income_sources.includes(v)) patch({ income_sources: [...s.income_sources, v] }); setNewSource(""); }}>
-            <input aria-label="New income source" placeholder="Add a source" maxLength={40} value={newSource} onChange={(e) => setNewSource(e.target.value)} style={{ ...field, flex: 1, minWidth: 0 }} />
-            <button type="submit" style={btn} disabled={!newSource.trim()}>Add</button>
-          </form>
-        </Collapsible>
-
-        <Collapsible divider={true} item={item("rename-accounts")} open={!!open["rename-accounts"]} onToggle={() => toggle("rename-accounts")}>
+        <Collapsible divider={true} item={item("rename-accounts")} subtitle={nickCount ? nickCount + (nickCount === 1 ? " nickname" : " nicknames") : undefined} open={!!open["rename-accounts"]} onToggle={() => toggle("rename-accounts")}>
             {accounts.length ? accounts.filter((a) => nick(a)).map((a) => (
               <div key={a.account_id} style={{ display: "grid", gap: 2, margin: "8px 0" }}>
                 <span style={{ fontSize: 13, color: "var(--text2)" }}>{a.name || "Account"} …{a.mask}{a.institution ? " · " + a.institution : ""}</span>
@@ -356,11 +343,37 @@ export default function SettingsPage() {
             )) : <p style={muted}>Connect a bank to name its accounts.</p>}
             {Object.keys(s.account_nicknames).some((k) => !linkedKeys.has(k)) ? <p style={muted}>Also kept for accounts not connected right now: {Object.entries(s.account_nicknames).filter(([k]) => !linkedKeys.has(k)).map(([, v]) => v).join(", ")}.</p> : null}
         </Collapsible>
+      </Group>
 
+      <Group label="Budget">
+        <Collapsible divider={false} item={item("budget-start")} subtitle={s.start_date ? "Since " + (s.start_name || "the start") + " · " + prettyDate(s.start_date) : undefined} open={!!open["budget-start"]} onToggle={() => toggle("budget-start")}>
+          <label style={label} htmlFor="set-start">Start date</label>
+          <input id="set-start" type="date" value={s.start_date} onChange={(e) => patch({ start_date: e.target.value })} style={field} />
+          <label style={label} htmlFor="set-start-name">What started it</label>
+          <input id="set-start-name" maxLength={40} placeholder="the move" value={s.start_name} onChange={(e) => patch({ start_name: e.target.value })} style={field} />
+          <p style={{ ...muted, marginTop: 6 }}>Filters will say “Since {s.start_name || "…"}” and “Before {s.start_name || "…"}” ({s.start_date ? prettyDate(s.start_date) : "no date"}).</p>
+        </Collapsible>
+
+        <Collapsible divider={true} item={item("income-sources")} subtitle={s.income_sources.length + (s.income_sources.length === 1 ? " source" : " sources") + ": " + s.income_sources.slice(0, 3).join(", ") + (s.income_sources.length > 3 ? "…" : "")} open={!!open["income-sources"]} onToggle={() => toggle("income-sources")}>
+          <div style={row}>
+            {s.income_sources.map((src) => (
+              <span key={src} style={{ display: "inline-flex", alignItems: "center", gap: 4, border: "1px solid var(--border)", borderRadius: 18, padding: "4px 4px 4px 12px", fontSize: 14 }}>
+                {src}
+                <button type="button" aria-label={"Remove " + src} onClick={() => patch({ income_sources: s.income_sources.filter((x) => x !== src) })} style={{ border: 0, background: "transparent", color: "var(--text2)", width: 30, height: 30, fontSize: 18, cursor: "pointer" }}>×</button>
+              </span>
+            ))}
+          </div>
+          <form style={{ ...row, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); const v = newSource.trim(); if (v && !s.income_sources.includes(v)) patch({ income_sources: [...s.income_sources, v] }); setNewSource(""); }}>
+            <input aria-label="New income source" placeholder="Add a source" maxLength={40} value={newSource} onChange={(e) => setNewSource(e.target.value)} style={{ ...field, flex: 1, minWidth: 0 }} />
+            <button type="submit" style={btn} disabled={!newSource.trim()}>Add</button>
+          </form>
+        </Collapsible>
+        <LinkRow item={item("categories")} divider={true} />
+        <LinkRow item={item("rules")} divider={true} />
       </Group>
 
       <Group label="Trips">
-        <Collapsible divider={false} item={item("trips")} open={!!open["trips"]} onToggle={() => toggle("trips")}>
+        <Collapsible divider={false} item={item("trips")} subtitle={s.trips.length ? s.trips.length + (s.trips.length === 1 ? " trip" : " trips") + " · Trip Mode " + (s.trip_mode ? "on" : "off") : undefined} open={!!open["trips"]} onToggle={() => toggle("trips")}>
           {s.trips.map((t, i) => {
             const set = (p: Partial<typeof t>) => patch({ trips: s.trips.map((x, j) => (j === i ? { ...x, ...p } : x)) });
             return (
@@ -392,12 +405,7 @@ export default function SettingsPage() {
       </Group>
 
       <Group label="AI">
-        <Collapsible divider={false} item={item("notes")} open={!!open["notes"]} onToggle={() => toggle("notes")}>
-          <textarea aria-label="Notes for the AI" rows={8} value={s.conventions.join("\n")} onChange={(e) => patch({ conventions: e.target.value.split("\n") })}
-            style={{ ...field, height: "auto", minHeight: 160, padding: "10px 12px", resize: "vertical", lineHeight: "20px" }} />
-        </Collapsible>
-
-        <Collapsible divider={true} item={item("ai-filing")} open={!!open["ai-filing"]} onToggle={() => toggle("ai-filing")}>
+        <Collapsible divider={false} item={item("ai-filing")} subtitle={"Auto-filing " + (s.ai_auto_file ? "on" : "off") + " · limit $" + (s.ai_monthly_limit_usd == null || String(s.ai_monthly_limit_usd) === "" ? workerLimit : s.ai_monthly_limit_usd) + " a month"} open={!!open["ai-filing"]} onToggle={() => toggle("ai-filing")}>
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, minHeight: 44, cursor: "pointer", fontSize: 15, lineHeight: "21px" }}>
             <input type="checkbox" checked={s.ai_auto_file} onChange={(e) => patch({ ai_auto_file: e.target.checked })} style={{ width: 20, height: 20, flex: "0 0 auto", marginTop: 1 }} />
             File new charges automatically (marked AI until you check them)
@@ -418,18 +426,24 @@ export default function SettingsPage() {
           <p style={{ ...muted, marginTop: 6 }}>Empty uses ${workerLimit}. When it's used up, Ask and auto-filing pause until the 1st.</p>
         </Collapsible>
 
+        <Collapsible divider={true} item={item("notes")} open={!!open["notes"]} onToggle={() => toggle("notes")}>
+          <textarea aria-label="Notes for the AI" rows={8} value={s.conventions.join("\n")} onChange={(e) => patch({ conventions: e.target.value.split("\n") })}
+            style={{ ...field, height: "auto", minHeight: 160, padding: "10px 12px", resize: "vertical", lineHeight: "20px" }} />
+        </Collapsible>
+
         <Collapsible divider={true} item={item("connect-ai")} open={!!open["connect-ai"]} onToggle={() => toggle("connect-ai")}>
           {open["connect-ai"] && <ConnectAi />}
         </Collapsible>
-        <LinkRow item={item("ai-test")} divider={true} />
       </Group>
 
-      <Group label="Tools">
-        <LinkRow item={item("rules")} divider={false} />
-        <LinkRow item={item("categories")} divider={true} />
-        <LinkRow item={item("receipts")} divider={true} />
-        <LinkRow item={item("archive")} divider={true} />
+      <Group label="Data">
+        <LinkRow item={item("receipts")} divider={false} />
         <LinkRow item={item("data")} divider={true} />
+        <LinkRow item={item("archive")} divider={true} />
+      </Group>
+
+      <Group label="Advanced">
+        <LinkRow item={item("ai-test")} divider={false} />
       </Group>
 
       {dirty || message ? <div style={{ position: "sticky", bottom: "var(--bx-nav-h, 0px)", display: "flex", gap: 10, alignItems: "center", padding: "12px 0", background: "var(--bg)", borderTop: "1px solid var(--hairline)" }}>

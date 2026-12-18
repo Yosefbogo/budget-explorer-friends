@@ -102,18 +102,18 @@ const oldPages = [
   ["/budget/live/transactions", "/budget/transactions"],
   ["/budget/live/transactions?category=Paris%20Trip", "/budget/transactions?category=Paris%20Trip"],
   ["/budget/live/transactions/", "/budget/transactions"],
-  ["/budget/live/banks", "/budget/settings?section=accounts"],
-  ["/budget/live/networth", "/budget/settings?section=accounts"],
+  ["/budget/live/banks", "/budget/settings?section=banks"],
+  ["/budget/live/networth", "/budget/settings?section=networth"],
   ["/budget/live/compare", "/budget/settings"],
   ["/budget/live/settings", "/budget/settings"],
   ["/budget/live/import", "/budget/import"],
   // Aliases still land on the right page, in one hop.
   // 2026-12-07: Accounts moved into Settings; Compare was removed and goes to Settings.
-  ["/budget/networth", "/budget/settings?section=accounts"],
-  ["/budget/banks", "/budget/settings?section=accounts"],
+  ["/budget/networth", "/budget/settings?section=networth"],
+  ["/budget/banks", "/budget/settings?section=banks"],
   ["/budget/compare", "/budget/settings"],
   ["/budget/compare?from=2026-11-01", "/budget/settings?from=2026-11-01"],
-  ["/networth", "/settings?section=accounts"],
+  ["/networth", "/settings?section=networth"],
   ["/budget/ledger", "/budget/transactions"],
   ["/budget/live/ledger", "/budget/transactions"],
   // Same app at the workers.dev root, without the /budget mount.

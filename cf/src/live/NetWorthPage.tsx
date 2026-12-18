@@ -37,8 +37,10 @@ function Chart(props: { points: NwPoint[] }) {
   );
 }
 
-export default function NetWorthPage() {
+// inline: Settings' own Net worth row already is the "show" step, so no second toggle there.
+export default function NetWorthPage(props: { inline?: boolean }) {
   const [expanded, setExpanded] = useState(false);
+  if (props.inline) return <NetWorthDetails expanded={true} />;
   return (
     <section aria-labelledby="networth-toggle" style={{ ...pageStyle, gap: expanded ? 8 : 0, paddingTop: 0 }}>
       <h2 style={{ margin: 0 }}>

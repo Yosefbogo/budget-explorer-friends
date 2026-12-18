@@ -1,12 +1,12 @@
 // Stats: one month at a glance (owner's request 2026-11-30: Stats and Trends in one page, the
-// good parts only). Top to bottom: spending by category (last month first), the month's
+// good parts only). Top to bottom: spending by category (this month first), the month's
 // totals, what stands out, spending pace, top merchants. "Usual" is the average of up to 3
 // earlier months since the budget start, counted through the same day of the month.
 // Kinds come from the server's money rules (MONEY_RULES.md): spending = charges minus refunds;
 // transfers and unfiled money in are never spending or income. Trip categories (Settings ->
 // Trips) are left out of every monthly figure and shown in their own Trips section.
 import { useMemo, useState } from "react";
-import { Item, catSpendThrough, daysInMonth, isMonthlySpend, mean, prevMonth, priorMonths, round2, spendThrough, trips, useActivity } from "./activity";
+import { Item, catSpendThrough, daysInMonth, isMonthlySpend, mean, priorMonths, round2, spendThrough, trips, useActivity } from "./activity";
 import TripsList from "./TripsList";
 import MonthPicker from "./MonthPicker";
 import { START_DATE } from "./config";
@@ -48,8 +48,9 @@ export default function StatsPage() {
   const thisM = today.slice(0, 7);
   const startM = START_DATE.slice(0, 7);
   const [sel, setSel] = useState("");
-  // Last month first: it's complete. This month is one tap away.
-  const month = sel || (thisM && prevMonth(thisM) >= startM ? prevMonth(thisM) : thisM);
+  // This month first (owner's request 2026-12-18), compared through the same day; earlier
+  // months are one tap away in the month picker.
+  const month = sel || thisM;
   const [openCat, setOpenCat] = useState("");
 
   const t = useMemo(() => {

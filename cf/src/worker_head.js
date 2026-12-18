@@ -325,8 +325,8 @@ function barePath(pathname) {
 const LIVE_ALIASES = {
   "/ledger": "/transactions",
   // 2026-12-07: the Accounts screen moved into Settings (Accounts section); Compare was removed.
-  "/networth": "/settings?section=accounts",
-  "/banks": "/settings?section=accounts",
+  "/networth": "/settings?section=networth",
+  "/banks": "/settings?section=banks",
   "/compare": "/settings",
 };
 
