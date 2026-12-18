@@ -38,7 +38,7 @@ If you already have a GitHub, Cloudflare or Plaid account, sign in instead of si
 | Cloudflare | Runs the website and stores your data | Free |
 | Plaid | Connects to your banks safely | Pretend banks: free. Real banks: Plaid's free trial (US and Canada) |
 
-Cloudflare may ask for a card when you turn on its free sign-in lock in Step 5. The free
+Cloudflare may ask for a card when you turn on its free sign-in service in Step 2. The free
 plan isn't charged.
 
 Plaid's free trial allows up to 10 real bank logins in total, and **removing a login
@@ -68,6 +68,16 @@ Done. You won't need to open any code.
 3. Open the email from Cloudflare and tap the link to confirm, then go back to the
    dashboard. The first load can be slow.
 4. If it asks you to pick a plan, pick **Free**.
+5. Now turn on Cloudflare's free sign-in service, **Zero Trust**. It's what keeps your
+   site private. Go to **https://one.dash.cloudflare.com** and follow the start-up
+   screens:
+   - **Team name:** type a short name, for example your last name plus "family"
+     (`smithfamily`). **Write it down**: you'll type it in Step 4.
+   - **Plan:** pick **Free**. Cloudflare may ask for a card to confirm the free plan; the
+     free plan isn't charged.
+
+   Forgot your team name? In Zero Trust, open **Settings**. Your **team domain** is
+   shown there as `yourteam.cloudflareaccess.com`; the team name is the first part.
 
 ## Step 3: Get your Plaid keys
 
@@ -114,9 +124,12 @@ You don't need Plaid's free trial yet. That's for real banks, later.
    - **PLAID_SECRET:** paste the **Sandbox** secret from Step 3, even if the hint
      mentions Production.
    - **PLAID_ENV:** type `sandbox`.
+   - **TEAM_DOMAIN:** type your Zero Trust team name from Step 2 (just the name, for
+     example `smithfamily`).
    - **Build command**, **Deploy command**, **Preview command:** leave them as they are.
    - **Enable Preview builds:** if it's on, turn it off.
-   - **Protect with Cloudflare Access:** leave off for now. Step 5 does this.
+   - **Protect with Cloudflare Access:** turn it **on**. This puts Cloudflare's sign-in in
+     front of your site.
    - **Advanced settings:** don't change anything.
 3. Tap **Deploy**.
 4. Wait about 3 to 5 minutes. When it's finished you'll see a green check and a web
@@ -131,35 +144,22 @@ What the button did for you:
 
 If the green check doesn't come, see "The deploy in Step 4 failed" near the end.
 
-## Step 5: Lock the site so only you can open it
+## Step 5: Check the lock, and add your spouse (optional)
 
-Right after Step 4 your site shows a "Locked" page instead of any money data. That's on
-purpose: it stays locked until you finish this step.
-
-1. Go to **https://dash.cloudflare.com** and open **Workers & Pages**.
-2. Tap your app (it's called **budget-explorer** unless you changed the name).
-3. Open **Settings**, then **Domains & Routes**.
-4. Next to the **workers.dev** address, tap the **⋯** menu, then **Enable Cloudflare
-   Access** (the wording may be slightly different).
-5. If it asks for a team name, type any short name (for example your last name) and pick
-   the **Free** plan. It may ask for a card to confirm the free plan; the free plan isn't
-   charged.
-6. When Access is on, tap **Manage Cloudflare Access**. You'll see two values. Copy them:
-   - the **team domain** (it ends in `.cloudflareaccess.com`)
-   - the **Application Audience (AUD) tag** (a long string of letters and numbers)
-7. In the Access settings, open **Policies** and make sure the rule allows **only your
-   email address** (add your spouse's email too if they should see it).
-8. Go back to your app in **Workers & Pages**, then **Settings**, then **Variables and
-   Secrets**. Tap **+ Add** two times:
-   - Name **TEAM_DOMAIN**, value: the team domain you copied
-   - Name **POLICY_AUD**, value: the AUD tag you copied
-9. Tap **Deploy** (or **Save and deploy**).
+1. Open the `.workers.dev` address from Step 4. You should see Cloudflare's sign-in page
+   asking for your email. That means the lock works.
+   - If you see the app's **Locked** page instead, look at the reason code at the bottom
+     and see "If something goes wrong".
+2. **To let someone else in** (for example your spouse): go to **Workers & Pages**, tap
+   your app, then **Settings → Domains & Routes**. Next to the **workers.dev** address,
+   tap **Manage Cloudflare Access**, open **Policies**, and add their email. Only add
+   people who may see all your money data.
 
 ## Step 6: Open your site and connect a bank
 
 1. Open the `.workers.dev` address from Step 4.
 2. Type your email. Cloudflare emails you a code. Type the code. (No code? Check spam,
-   and check that this email is on the list from Step 5, step 7.)
+   and use the same email as your Cloudflare account, or one you added in Step 5.)
 3. Tap **Settings** (bottom of the screen). Open **Accounts**, then tap
    **+ Link a new bank**. With pretend banks, pick any bank and sign in with username
    `user_good` and password `pass_good`.
@@ -226,10 +226,19 @@ ask them what changed.
 ## If something goes wrong
 
 - **The site says "Locked":** look at the reason code at the bottom of the page.
-  - `not-configured`: **TEAM_DOMAIN** or **POLICY_AUD** is missing. Redo Step 5, step 8.
-  - `no-token`: Cloudflare Access isn't turned on for the address. Redo Step 5, steps 1 to 4.
-  - `aud` or `iss`: one of the two values was copied wrong. Copy them again, with no
-    extra spaces.
+  - `not-configured`: **TEAM_DOMAIN** is missing or misspelled. In Cloudflare, open your
+    app, then **Settings → Variables and Secrets**, and set **TEAM_DOMAIN** to your Zero
+    Trust team name (Step 2). Tap **Deploy**.
+  - `no-token`: Cloudflare's sign-in isn't in front of the address. Open your app, then
+    **Settings → Domains & Routes**. Next to the **workers.dev** address, tap **⋯**, then
+    **Enable Cloudflare Access**. Reload your site.
+  - `iss`: **TEAM_DOMAIN** names a different team than the one signing you in. Fix it as
+    for `not-configured`.
+  - `aud`: your site remembers the Cloudflare sign-in it first saw, and this one is
+    different (this happens if you turned Access off and on again). Open your app, then
+    **Settings → Domains & Routes → Manage Cloudflare Access**, copy the **Application
+    Audience (AUD) tag**, and add it under **Settings → Variables and Secrets** as
+    **POLICY_AUD**. Tap **Deploy**.
 - **"Add the PLAID_CLIENT_ID and PLAID_SECRET secrets":** in Cloudflare, open your app,
   then **Settings → Variables and Secrets**, and add them (Step 3 has where to find them).
 - **A bank says "sign in again":** in **Settings → Accounts**, tap **Reconnect** on that bank. This

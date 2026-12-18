@@ -2433,7 +2433,8 @@ check("Archive has an Access-protected live shell and API", archiveShell.status 
 }
 
 // No password lock (removed 2026-11-29): only a Cloudflare Access sign-in gets in. TEAM_DOMAIN
-// and POLICY_AUD are optional; the token must still be signed by the owner's Access team.
+// is required; POLICY_AUD is optional (learned from the first sign-in when unset). The token
+// must always be signed by the owner's own Access team.
 {
   const noDb = freshDb(FULL_SQL);
   const bare = { DB: noDb.db, BX_PREFS: kvStore(), BUDGET_BOT: botFake(), SITE_PASSWORD: "correct horse battery" };
@@ -2453,8 +2454,14 @@ check("Archive has an Access-protected live shell and API", archiveShell.status 
   const set = { ...bare, TEAM_DOMAIN: "example.cloudflareaccess.com", POLICY_AUD: "the-real-app" };
   const unset = await raw("/budget/", bare, { headers: { "Cf-Access-Jwt-Assertion": signed({ iss: "https://example.cloudflareaccess.com", aud: "the-real-app" }) } });
   check("without TEAM_DOMAIN and POLICY_AUD even a valid sign-in is locked", unset.status === 403 && unset.text.includes("not-configured") && unset.text.includes("TEAM_DOMAIN"), unset.status + " " + unset.text.slice(0, 200));
-  const halfSet = await raw("/budget/", { ...bare, TEAM_DOMAIN: "example.cloudflareaccess.com" }, { headers: { "Cf-Access-Jwt-Assertion": signed({ iss: "https://example.cloudflareaccess.com", aud: "the-real-app" }) } });
-  check("POLICY_AUD is required too", halfSet.status === 403);
+  // TEAM_DOMAIN alone (here as just the team name): the first good sign-in saves its app's AUD tag,
+  // and from then on only that app is accepted. It uses its own store, apart from the checks below.
+  const learnEnv = { ...bare, BX_PREFS: kvStore(), TEAM_DOMAIN: "example" };
+  const firstIn = await raw("/budget/", learnEnv, { headers: { "Cf-Access-Jwt-Assertion": signed({ iss: "https://example.cloudflareaccess.com", aud: "the-real-app" }) } });
+  check("with only the team name, the first sign-in from that team works", firstIn.status === 200, firstIn.status);
+  check("and it saves that app's AUD tag", (await learnEnv.BX_PREFS.get("access_aud")) === "the-real-app");
+  const laterOther = await raw("/budget/", learnEnv, { headers: { "Cf-Access-Jwt-Assertion": signed({ iss: "https://example.cloudflareaccess.com", aud: "other-app" }) } });
+  check("after that, another Access app in the same team is refused", laterOther.status === 403 && laterOther.text.includes("POLICY_AUD"));
   const ok = await raw("/budget/", set, { headers: { "Cf-Access-Jwt-Assertion": signed({ iss: "https://example.cloudflareaccess.com", aud: "the-real-app" }) } });
   check("an Access sign-in from this site's team and app works", ok.status === 200, ok.status + " " + ok.text.slice(0, 200));
   const old = await raw("/budget/", set, { headers: { "Cf-Access-Jwt-Assertion": signed({ iss: "https://old-team-test.cloudflareaccess.com", aud: "the-real-app" }) } });

@@ -26,6 +26,9 @@
       "PLAID_SECRET": {
         "description": "Your Plaid secret from the same page: the **Sandbox** secret for pretend banks (start here), or the **Production** secret for real banks. Keep it private."
       },
+      "TEAM_DOMAIN": {
+        "description": "Your Cloudflare **Zero Trust team name** from Step 2 (for example **smithfamily**). It locks the site to the people you allow."
+      },
       "PLAID_ENV": {
         "description": "Type **sandbox** to start with Plaid's pretend banks. To use real banks later, change it to **production**."
       }

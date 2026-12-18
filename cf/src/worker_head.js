@@ -25,10 +25,29 @@ const DATA_MARKER = "/*__BX_DATA_JSON__*/null";
 let snapshotMemo = null;
 let certCache = { at: 0, keys: null };
 
-// Only sign-ins from this site's own Cloudflare Access team (TEAM_DOMAIN) are accepted,
-// and only for this site's Access application (POLICY_AUD). Both are required: until they
-// are set (README, Step 5) the site shows the Locked page and no data.
+// Only sign-ins from this site's own Cloudflare Access team (TEAM_DOMAIN) are accepted.
+// TEAM_DOMAIN is required: until it is set the site shows the Locked page and no data. It may
+// be the whole address (myteam.cloudflareaccess.com) or just the team name (myteam).
+// The Access application's AUD tag is POLICY_AUD when set. Otherwise the site learns it from
+// the first sign-in that its own team signed, saves it, and from then on accepts only that one.
 const ACCESS_TEAM_HOSTS = [];
+const ACCESS_AUD_KEY = "access_aud";
+const audMemo = new WeakMap(); // KV binding -> saved AUD tag
+
+function accessTeam(env) {
+  let t = String(env.TEAM_DOMAIN || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (/^[a-z0-9-]+$/.test(t)) t += ".cloudflareaccess.com";
+  return /^[a-z0-9-]+\.cloudflareaccess\.com$/.test(t) ? t : "";
+}
+async function savedAud(env) {
+  const kv = env.BX_PREFS;
+  if (!kv) return "";
+  if (audMemo.has(kv)) return audMemo.get(kv);
+  let v = "";
+  try { v = String((await kv.get(ACCESS_AUD_KEY)) || "").trim(); } catch (e) { v = ""; }
+  if (v) audMemo.set(kv, v);
+  return v;
+}
 // Allowed clock difference between Cloudflare and this Worker when reading exp/nbf.
 const JWT_SKEW_SECONDS = 30;
 
@@ -75,11 +94,11 @@ async function accessKeys(team) {
 async function verifyAccess(req, env) {
   // Cloudflare Access (the switch in the Worker's settings, or a Zero Trust app) signs the
   // owner in before any request reaches this Worker; the Worker still checks that sign-in
-  // itself, so a request that got around Access is refused. TEAM_DOMAIN and POLICY_AUD are
-  // both required.
-  const team = (env.TEAM_DOMAIN || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
-  const aud = (env.POLICY_AUD || "").trim();
-  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(team) || !aud) return { ok: false, why: "not-configured" };
+  // itself, so a request that got around Access is refused. TEAM_DOMAIN is required.
+  const team = accessTeam(env);
+  if (!team) return { ok: false, why: "not-configured" };
+  // A set POLICY_AUD always wins. Otherwise use the one saved from the first sign-in, if any.
+  const aud = String(env.POLICY_AUD || "").trim() || (await savedAud(env));
   const tok = req.headers.get("Cf-Access-Jwt-Assertion") || "";
   const parts = tok.split(".");
   if (parts.length !== 3) return { ok: false, why: "no-token" };
@@ -91,8 +110,8 @@ async function verifyAccess(req, env) {
     if (!claims.exp || claims.exp + JWT_SKEW_SECONDS < now) return { ok: false, why: "expired" };
     if (claims.nbf && claims.nbf - JWT_SKEW_SECONDS > now) return { ok: false, why: "nbf" };
     if (!allowedIssuers(team).includes(claims.iss)) return { ok: false, why: "iss" };
-    const auds = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!auds.includes(aud)) return { ok: false, why: "aud" };
+    const auds = (Array.isArray(claims.aud) ? claims.aud : [claims.aud]).filter((a) => typeof a === "string" && a);
+    if (aud ? !auds.includes(aud) : auds.length !== 1) return { ok: false, why: "aud" };
     let keys = await accessKeys(team);
     let jwk = keys.find((k) => k.kid === header.kid);
     if (!jwk) { certCache.at = 0; keys = await accessKeys(team); jwk = keys.find((k) => k.kid === header.kid); }
@@ -101,7 +120,15 @@ async function verifyAccess(req, env) {
     const good = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlToBytes(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
     // Identity comes only from the signed token, never from an unsigned request header.
     const email = (typeof claims.email === "string" ? claims.email : "").trim().toLowerCase();
-    return good ? { ok: true, email } : { ok: false, why: "sig" };
+    if (!good) return { ok: false, why: "sig" };
+    if (!aud) {
+      // First sign-in, signed by this site's own team: remember this Access application.
+      // Without somewhere to save it, stay locked rather than accept any app in the team.
+      if (!env.BX_PREFS) return { ok: false, why: "not-configured" };
+      await env.BX_PREFS.put(ACCESS_AUD_KEY, auds[0]);
+      audMemo.set(env.BX_PREFS, auds[0]);
+    }
+    return { ok: true, email };
   } catch (e) {
     return { ok: false, why: "error" };
   }
@@ -134,7 +161,7 @@ function lockedPage(mount, why) {
   const again = (mount || "") + "/logout";
   const safeWhy = String(why || "denied").replace(/[^a-z0-9_-]/gi, "").slice(0, 40);
   // The reason code is shown (not hidden) so a phone screenshot is enough to diagnose it.
-  return "<!doctype html><meta name=viewport content='width=device-width'><title>Locked</title><body style='font:16px system-ui;padding:24px'><h1>Locked</h1><p>This page is private.</p>" + (why === "not-configured" ? "<p>Sign-in isn't set up yet. In Cloudflare, add the TEAM_DOMAIN and POLICY_AUD variables to this Worker (README, Step 5), then reload.</p>" : "") + (why === "no-token" ? "<p>Cloudflare Access isn't in front of this address. In Cloudflare, turn on Access for it (Workers &amp; Pages, budget-explorer, Settings, Domains &amp; Routes), then reload.</p>" : "") + "<p><a href='" + again + "'>Sign in again</a></p><p style='color:#666;font-size:13px'>If you already signed in and still see this, use Sign in again to start a fresh session.</p><p style='color:#666;font-size:13px'>Reason code: " + safeWhy + "</p></body>";
+  return "<!doctype html><meta name=viewport content='width=device-width'><title>Locked</title><body style='font:16px system-ui;padding:24px'><h1>Locked</h1><p>This page is private.</p>" + (why === "not-configured" ? "<p>Sign-in isn't set up yet. In Cloudflare, add the TEAM_DOMAIN variable (your Zero Trust team name) to this Worker: Workers &amp; Pages, budget-explorer, Settings, Variables and Secrets. Then reload.</p>" : "") + (why === "aud" ? "<p>This sign-in is for a different Access application than the one this site first saw. If you turned Access off and on again, add the POLICY_AUD variable with the new Application Audience (AUD) tag (README, If something goes wrong), then reload.</p>" : "") + (why === "no-token" ? "<p>Cloudflare Access isn't in front of this address. In Cloudflare, turn on Access for it (Workers &amp; Pages, budget-explorer, Settings, Domains &amp; Routes), then reload.</p>" : "") + "<p><a href='" + again + "'>Sign in again</a></p><p style='color:#666;font-size:13px'>If you already signed in and still see this, use Sign in again to start a fresh session.</p><p style='color:#666;font-size:13px'>Reason code: " + safeWhy + "</p></body>";
 }
 function unavailablePage() {
   return "<!doctype html><meta name=viewport content='width=device-width'><title>Unavailable</title><body style='font:16px system-ui;padding:24px'><h1>Temporarily unavailable</h1><p>Budget data could not be loaded. Please try again in a few minutes.</p></body>";
@@ -368,10 +395,9 @@ export default {
     if (url.pathname === "/logout" || url.pathname === "/logout/") {
       // Only a real Access team domain can log you out. Anything else (for example the
       // site's own domain) lands on Cloudflare's "Unable to find your Access organization".
-      const envTeam = (env.TEAM_DOMAIN || "").trim().toLowerCase();
+      const team = accessTeam(env);
       const returnTo = url.origin + (mount || "") + "/";
-      if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(envTeam)) return new Response(null, { status: 302, headers: { ...SEC, Location: returnTo } });
-      const team = envTeam;
+      if (!team) return new Response(null, { status: 302, headers: { ...SEC, Location: returnTo } });
       const dest = "https://" + team + "/cdn-cgi/access/logout?returnTo=" + encodeURIComponent(returnTo);
       const headers = new Headers({ ...SEC, Location: dest });
       for (const c of clearAccessCookies(req)) headers.append("Set-Cookie", c);

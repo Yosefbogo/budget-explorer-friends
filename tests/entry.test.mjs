@@ -83,6 +83,30 @@ await call("/api/books/banks/exchange", oneStore, { method: "POST", headers: { "
 const savedItems = JSON.parse((await oneStore.BX_PREFS.get("items")) || "{}");
 check("a new bank login is saved in the one shared KV store", savedItems["item-test-1"] && savedItems["item-test-1"].access_token === "access-sandbox-not-real", JSON.stringify(Object.keys(savedItems)));
 
+// Team name only (no POLICY_AUD): the first sign-in from this team saves its AUD tag.
+const learn = { ...base(), TEAM_DOMAIN: "Example" };
+const first = await call("/api/books/banks", learn);
+check("TEAM_DOMAIN can be just the team name", first.status === 200, first.status);
+check("the first sign-in saves this site's AUD tag", (await learn.BX_PREFS.get("access_aud")) === "aud-test");
+const otherApp = signJwt({ iss: "https://example.cloudflareaccess.com", aud: "another-app", exp: Math.floor(Date.now() / 1000) + 3600, email: "owner@example.com" });
+const wrongApp = await app.fetch(new Request(SITE + "/", { headers: { "Cf-Access-Jwt-Assertion": otherApp } }), learn, ctx);
+check("after that, a sign-in for another Access app is refused", wrongApp.status === 403 && (await wrongApp.text()).includes("aud"));
+const again = await call("/", learn);
+check("and the saved app still gets in", again.status === 200, again.status);
+
+const foreign = { ...base(), TEAM_DOMAIN: "someoneelse" };
+const notOurs = await call("/", foreign);
+check("a sign-in from another team is refused and nothing is saved", notOurs.status === 403 && !(await foreign.BX_PREFS.get("access_aud")));
+
+const forged = { ...base(), TEAM_DOMAIN: "example" };
+const bad = TOKEN.slice(0, TOKEN.lastIndexOf(".") + 1) + "AAAA";
+const forgedRes = await app.fetch(new Request(SITE + "/", { headers: { "Cf-Access-Jwt-Assertion": bad } }), forged, ctx);
+check("a token with a bad signature saves nothing", forgedRes.status === 403 && !(await forged.BX_PREFS.get("access_aud")));
+
+const pinned = { ...base(), TEAM_DOMAIN: "example", POLICY_AUD: "set-by-hand" };
+const pinnedRes = await call("/", pinned);
+check("a POLICY_AUD set by hand still wins", pinnedRes.status === 403 && !(await pinned.BX_PREFS.get("access_aud")));
+
 const hook = await app.fetch(new Request(SITE + "/plaid", { method: "POST", body: "{}" }), env, ctx);
 check("an unsigned Plaid webhook is refused (and never needs Access)", hook.status === 401);
 
