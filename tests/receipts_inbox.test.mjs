@@ -72,15 +72,33 @@ check("search with email keeps other params", m.searchWithEmail("?section=x", 5)
 
 {
   const now = new Date("2026-12-18T15:00:00Z");
-  const both = m.rowDates({ id: 1, txn_date: "2026-12-12", received_at: "2026-12-15T20:41:00Z" }, now);
-  check("row dates: bought and emailed", both === "Bought Dec 12 · Emailed Dec 15, 3:41 PM", both);
+  const both = m.rowDates({ id: 1, txn_date: "2026-12-12", received_at: "2026-12-15T20:41:00Z", direction: "out" }, now);
+  check("row dates: charged and emailed", both === "Charged Dec 12 · Emailed Dec 15, 3:41 PM", both);
+  const dep = m.rowDates({ id: 1, txn_date: "2026-12-12", received_at: "2026-12-15T20:41:00Z", direction: "in" }, now);
+  check("row dates: money in says Deposited, never Bought", dep.startsWith("Deposited Dec 12"), dep);
   const same = m.rowDates({ id: 1, txn_date: "2026-12-15", received_at: "2026-12-15T20:41:00Z" }, now);
   check("row dates: same day shows only emailed", same === "Emailed Dec 15, 3:41 PM", same);
-  check("row dates: last year shows the year", m.rowDates({ id: 1, txn_date: "2025-12-01" }, now) === "Bought Dec 1, 2025");
+  check("row dates: last year shows the year", m.rowDates({ id: 1, txn_date: "2025-12-01" }, now) === "Dated Dec 1, 2025");
   check("no match text: no amount", /No amount/.test(m.noMatchText({ id: 1, parse_status: "no_amount" }, now)));
   check("no match text: too far", m.noMatchText({ id: 1, no_match: { code: "date_off", nearest_date: "2026-11-30" } }, now).includes("Nov 30"));
   check("no match text: before history", m.noMatchText({ id: 1, no_match: { code: "before_history", first_date: "2026-08-04" } }, now).includes("Aug 4"));
   check("no match text: unknown code falls back", m.noMatchText({ id: 1 }, now) === "No matching charge yet");
+}
+
+{
+  // 2026-12-18: charges on Receipts open the same transaction view as Transactions, and
+  // Match changes the row before the server answers.
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(join(root, "cf/src/live/ReceiptsPage.tsx"), "utf8");
+  const rowSrc = readFileSync(join(root, "cf/src/live/TransactionRow.tsx"), "utf8");
+  check("Receipts opens charges in the shared TransactionSheet", /import \{ TransactionSheet \} from "\.\/TransactionRow"/.test(page) && /<TransactionSheet transactionId=\{chargeId\}/.test(page));
+  check("TransactionSheet reuses the Transactions Details sheet", /export function TransactionSheet[\s\S]*<DetailsSheet /.test(rowSrc));
+  const sm = page.slice(page.indexOf("const setMatch = async"), page.indexOf("const setMatch = async") + 1600);
+  check("Receipts Match updates the row before the server call", sm.indexOf("setRows(") > -1 && sm.indexOf("setRows(") < sm.indexOf("await api("));
+  const rm = rowSrc.slice(rowSrc.indexOf("const setReceiptMatch = async"), rowSrc.indexOf("const setReceiptMatch = async") + 1600);
+  check("Transaction sheet Match updates before the server call", rm.indexOf("onChange()") > -1 && rm.indexOf("onChange()") < rm.indexOf("await api("));
+  check("the email view labels where each detail comes from", /From the email/.test(page) && /From your bank/.test(page) && /What the site read from it/.test(page));
+  check("the site never says Bought", !/Bought/.test(page) && !/"Bought/.test(readFileSync(join(root, "cf/src/live/receipts_inbox.ts"), "utf8")));
 }
 
 if (failed) { console.error(failed + " failed"); process.exit(1); }

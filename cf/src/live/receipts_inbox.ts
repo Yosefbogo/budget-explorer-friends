@@ -223,7 +223,13 @@ export function shortDay(ymd: string | null | undefined, now: Date = new Date())
   return Number(s.slice(0, 4)) === etParts(now).y ? md : md + ", " + s.slice(0, 4);
 }
 
-// The date line on each inbox row: "Bought Dec 12 · Emailed Dec 15, 3:41 PM".
+// The word for the date read from the email (owner, 2026-12-18: not every receipt is a
+// purchase). Money out: "Charged"; money in: "Deposited"; unknown: "Dated".
+export function dateWord(row: InboxReceipt): string {
+  return row.direction === "out" ? "Charged" : row.direction === "in" ? "Deposited" : "Dated";
+}
+
+// The date line on each inbox row: "Charged Dec 12 · Emailed Dec 15, 3:41 PM".
 export function rowDates(row: InboxReceipt, now: Date = new Date()): string {
   const bought = shortDay(row.txn_date, now);
   const d = parseWhen(row.received_at);
@@ -233,7 +239,7 @@ export function rowDates(row: InboxReceipt, now: Date = new Date()): string {
     emailed = shortDay(etParts(d).ymd, now) + ", " + time;
   }
   const parts: string[] = [];
-  if (bought && (!d || bought !== shortDay(etParts(d).ymd, now))) parts.push("Bought " + bought);
+  if (bought && (!d || bought !== shortDay(etParts(d).ymd, now))) parts.push(dateWord(row) + " " + bought);
   if (emailed) parts.push("Emailed " + emailed);
   return parts.join(" · ");
 }

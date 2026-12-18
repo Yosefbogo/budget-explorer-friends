@@ -1,9 +1,9 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, explain } from "./api";
+import { api, apiBase, explain } from "./api";
 import { invalidateActivity } from "./activity";
 import { INCOME_SOURCES, applySiteSettings, rememberSiteSettings } from "./config";
-import { amountLabel, prettyDate, usd } from "./format";
+import { accountDisplayName, amountLabel, prettyDate, usd } from "./format";
 import { Banner, Cat, CategoryIcon, Icon, TAP, Txn, btn, field, linkBtn, primary } from "./ui";
 
 // Row gestures (owner's choices, 2026-11-29):
@@ -464,26 +464,32 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     }
   };
 
+  // Optimistic: the row changes on tap; the server call follows, and a failure puts it back.
   const setReceiptMatch = async (tx: Txn, status: "accepted" | "rejected", match: any) => {
     if (!match || !match.receipt_id || !tx.transaction_id) return false;
-    setBusy(true); setError(""); setMessage("");
+    setError(""); setMessage("");
+    const before = { list: tx.receipt_matches, one: tx.receipt_match };
+    const next = (tx.receipt_matches || (tx.receipt_match ? [tx.receipt_match] : [])).map((m: any) => {
+      if (m.receipt_id === match.receipt_id && (m.transaction_id || tx.transaction_id) === tx.transaction_id) return { ...m, status };
+      if (status === "accepted" && m.receipt_id === match.receipt_id && (m.status === "suggested" || m.status === "ambiguous")) return { ...m, status: "rejected" };
+      return m;
+    }).filter((m: any) => m.status !== "rejected");
+    tx.receipt_matches = next;
+    tx.receipt_match = next.find((m: any) => m.status === "accepted") || next[0] || null;
+    onChange();
+    setMessage(status === "accepted" ? "Receipt matched." : "Receipt match dismissed.");
     try {
       await api("/api/books/receipts/matches", { receipt_id: match.receipt_id, transaction_id: tx.transaction_id, status });
-      const next = (tx.receipt_matches || (tx.receipt_match ? [tx.receipt_match] : [])).map((m: any) => {
-        if (m.receipt_id === match.receipt_id && (m.transaction_id || tx.transaction_id) === tx.transaction_id) return { ...m, status };
-        if (status === "accepted" && m.receipt_id === match.receipt_id && (m.status === "suggested" || m.status === "ambiguous")) return { ...m, status: "rejected" };
-        return m;
-      }).filter((m: any) => m.status !== "rejected");
-      tx.receipt_matches = next;
-      tx.receipt_match = next.find((m: any) => m.status === "accepted") || next[0] || null;
       invalidateActivity();
-      onChange();
-      setMessage(status === "accepted" ? "Receipt match saved." : "Receipt match dismissed.");
       return true;
     } catch (e) {
+      tx.receipt_matches = before.list;
+      tx.receipt_match = before.one;
+      onChange();
+      setMessage("");
       setError(explain(e) || "Couldn't update the receipt match.");
       return false;
-    } finally { setBusy(false); }
+    }
   };
   const undoArchive = () => setArchived(archivedIds, false);
   // "Looks right" for several AI picks at once.
@@ -520,9 +526,9 @@ type Actions = ReturnType<typeof useTransactionActions>;
 
 
 function receiptEmailLabel(m: any): string {
-  const who = String((m && (m.counterparty || m.merchant)) || "receipt").trim();
-  const memo = String((m && m.memo) || "").trim();
-  return "From email: " + who + (memo ? " – " + memo : "");
+  const who = String((m && (m.counterparty || m.merchant)) || "").trim();
+  const subject = String((m && m.subject) || "").trim();
+  return subject || who || "Receipt email";
 }
 
 // Email receipts linked to this charge (receipt_matches joined with receipt_messages on the
@@ -534,30 +540,43 @@ function receiptMatchesOf(tx: Txn): any[] {
     .filter((m: any) => m && m.status !== "rejected");
 }
 
-function ReceiptEmailChip(props: { tx: Txn; actions: Actions }) {
+function ReceiptEmailChip(props: { tx: Txn; actions: Actions; openReceipt?: (receiptId: number) => void }) {
   const matches = receiptMatchesOf(props.tx);
   if (!matches.length) return null;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "2px 0 4px", minWidth: 0 }}>
-      {matches.map((m: any) => (
-        <div key={String(m.receipt_id) + ":" + String(m.status)} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minWidth: 0 }}>
-          <span style={{ fontSize: 13, lineHeight: "18px", color: "var(--text2)", overflowWrap: "anywhere" }}>{receiptEmailLabel(m)}</span>
-          {m.status === "accepted" ? <span style={{ fontSize: 12, color: "var(--text2)" }}>Matched</span> : null}
-          {m.status === "ambiguous" ? <span style={{ fontSize: 12, color: "var(--text2)" }}>Ambiguous</span> : null}
-          {(m.status === "suggested" || m.status === "ambiguous") ? (
-            <>
-              <button type="button" style={linkBtn} disabled={props.actions.busy} onClick={() => props.actions.setReceiptMatch(props.tx, "accepted", m)}>Accept</button>
-              <button type="button" style={linkBtn} disabled={props.actions.busy} onClick={() => props.actions.setReceiptMatch(props.tx, "rejected", m)}>Reject</button>
-            </>
-          ) : null}
-        </div>
-      ))}
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {matches.map((m: any) => {
+        const href = apiBase() + "/receipts?email=" + encodeURIComponent(String(m.receipt_id));
+        const open = (e: React.MouseEvent) => { if (props.openReceipt) { e.preventDefault(); props.openReceipt(Number(m.receipt_id)); } };
+        return (
+          <div key={String(m.receipt_id) + ":" + String(m.status)} style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--hairline)" }}>
+            <a href={href} onClick={open} data-open-receipt={m.receipt_id}
+              style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 32, color: "inherit", textDecoration: "none" }}>
+              <Icon size={18}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></Icon>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{receiptEmailLabel(m)}</span>
+                <span style={{ display: "block", fontSize: 12, color: "var(--text2)" }}>
+                  {m.status === "accepted" ? "Matched to this charge" : m.status === "ambiguous" ? "Could be this charge" : "Suggested for this charge"} · Open email
+                </span>
+              </span>
+              <Icon size={14}><path d="m9 6 6 6-6 6" /></Icon>
+            </a>
+            {(m.status === "suggested" || m.status === "ambiguous") ? (
+              <span style={{ display: "flex", gap: 8 }}>
+                <button type="button" style={{ ...primary, flex: 1 }} onClick={() => props.actions.setReceiptMatch(props.tx, "accepted", m)}>Match</button>
+                <button type="button" style={{ ...btn, flex: 1 }} onClick={() => props.actions.setReceiptMatch(props.tx, "rejected", m)}>Not it</button>
+              </span>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function DetailsSheet({ tx, categories, account, actions, attention, archiveLabel, onCategory, onClose }: {
+function DetailsSheet({ tx, categories, account, actions, attention, archiveLabel, onCategory, onClose, openReceipt }: {
   tx: Txn; categories: Cat[]; account?: string; actions: Actions; attention: boolean; archiveLabel?: string; onCategory: () => void; onClose: () => void;
+  openReceipt?: (receiptId: number) => void;
 }) {
   const [note, setNote] = useState(tx.note || "");
   const [sourceDraft, setSourceDraft] = useState<string | null>(null);
@@ -569,6 +588,7 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
   const label: React.CSSProperties = { display: "block", fontSize: 12, fontWeight: 650, color: "var(--text2)", textTransform: "uppercase", letterSpacing: 0.4, margin: "16px 0 6px" };
   return (
     <BottomSheet title={merchant} wrapTitle onClose={onClose}>
+      {actions.error ? <Banner text={actions.error} /> : null}
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline" }}>
         <span style={{ color: "var(--text2)", fontSize: 14 }}>{[prettyDate(tx.date), account, tx.pending ? "Pending" : "", tx.archived ? "Archived" : ""].filter(Boolean).join(" · ")}</span>
         <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 650, fontSize: 18, color: amount.color, whiteSpace: "nowrap" }}>{amount.text}</span>
@@ -585,7 +605,7 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
         </div>
       ) : attention && tx.flagged && tx.category ? <button type="button" style={{ ...linkBtn, paddingLeft: 0 }} disabled={actions.busy} onClick={() => actions.save(tx, { category: tx.category! })}>Keep {tx.category}</button> : null}
 
-      {receiptMatchesOf(tx).length ? <><span style={label}>Email receipt</span><ReceiptEmailChip tx={tx} actions={actions} /></> : null}
+      {receiptMatchesOf(tx).length ? <><span style={label}>Email receipt</span><ReceiptEmailChip tx={tx} actions={actions} openReceipt={openReceipt} /></> : null}
 
       <label style={label} htmlFor={"note-" + tx.transaction_id}>Note</label>
       <textarea id={"note-" + tx.transaction_id} value={note} maxLength={500} rows={3} placeholder="Add a note" onChange={(e) => setNote(e.target.value)}
@@ -630,6 +650,46 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
       ) : null}
     </BottomSheet>
   );
+}
+
+// The transaction view used everywhere a charge is shown outside a TransactionRow (Receipts).
+// It loads the one transaction with its categories and opens the same Details sheet as the
+// Transactions page, with the same category picker and save actions.
+export function TransactionSheet(props: { transactionId: string; onClose: () => void; onChanged?: () => void; openReceipt?: (receiptId: number) => void }) {
+  const [tx, setTx] = useState<Txn | null>(null);
+  const [cats, setCats] = useState<Cat[]>([]);
+  const [err, setErr] = useState("");
+  const [view, setView] = useState<"details" | "category">("details");
+  const [, bump] = useState(0);
+  const load = () => api("/api/books/transactions?transaction_id=" + encodeURIComponent(props.transactionId) + "&include_archived=1&limit=1").then((data) => {
+    const row = (data.transactions || []).find((t: Txn) => t.transaction_id === props.transactionId) || null;
+    setCats(data.categories || []);
+    setTx(row);
+    if (!row) setErr("This charge is not in your transactions anymore.");
+  }).catch((e) => setErr(explain(e)));
+  useEffect(() => { load(); }, [props.transactionId]);
+  const actions = useTransactionActions((update) => {
+    if (update && update.tx && tx) { Object.assign(tx, update.change); }
+    bump((n) => n + 1);
+    if (props.onChanged) props.onChanged();
+    if (update) load();
+  });
+  if (!tx) {
+    return (
+      <BottomSheet title="Charge" onClose={props.onClose}>
+        {err ? <Banner text={err} /> : <p style={{ color: "var(--text2)", fontSize: 14 }}>Loading…</p>}
+      </BottomSheet>
+    );
+  }
+  const account = tx.account_name || tx.account_mask ? accountDisplayName(tx.account_name, tx.account_mask, (tx as any).account_nickname) : undefined;
+  if (view === "category") {
+    return <CategorySheet categories={cats} current={tx.category || ""} merchant={tx.merchant || tx.name || "Unknown"}
+      onPick={(name, always) => { setView("details"); actions.save(tx, { category: name, always }); }}
+      onClose={props.onClose} onBack={() => setView("details")} />;
+  }
+  return <DetailsSheet tx={tx} categories={cats} account={account} actions={actions} attention={false}
+    archiveLabel={tx.archived !== undefined ? (tx.archived ? "Unarchive" : "Archive") : undefined}
+    onCategory={() => setView("category")} onClose={props.onClose} openReceipt={props.openReceipt} />;
 }
 
 // Rows "Looks right: keep all" confirms: an AI pick, or a flagged row that already has a category.

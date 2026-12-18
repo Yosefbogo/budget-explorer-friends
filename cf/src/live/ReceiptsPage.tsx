@@ -1,10 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, apiBase, explain } from "./api";
+import { api, explain } from "./api";
 import { prettyDate, usd, amountLabel, tileStyle } from "./format";
 import { Banner, Empty, Icon, Loading, PageHeader, btn, card, linkBtn, muted, pageStyle, primary } from "./ui";
+import { TransactionSheet } from "./TransactionRow";
 import {
   InboxMatch as Match, InboxReceipt as Receipt, InboxTab, activeMatches, bestMatch, chipKind, emailIdFromSearch, fullTime,
-  inTab, isBold, matchesQuery, noMatchText, rowDates, parseFrom, receivedDay, searchWithEmail, senderHue, senderInitial, senderName, tabCounts,
+  dateWord, inTab, isBold, matchesQuery, noMatchText, rowDates, parseFrom, receivedDay, searchWithEmail, senderHue, senderInitial, senderName, tabCounts,
 } from "./receipts_inbox";
 
 // Receipts (revamped 2026-12-18): tabs To review / No match / Matched / All, rows grouped by
@@ -191,7 +192,8 @@ function chargeText(m: Match): string {
 }
 
 // The line under a row's subject: what the receipt goes with, or what it is waiting for.
-function RowMatchLine(props: { row: Receipt; busy: boolean; onMatch: (m: Match, status: "accepted" | "rejected") => void }) {
+// Tapping the charge opens the same transaction view as the Transactions page.
+function RowMatchLine(props: { row: Receipt; onMatch: (m: Match, status: "accepted" | "rejected") => void; onCharge: (transactionId: string) => void }) {
   const { row } = props;
   const kind = chipKind(row);
   const m = bestMatch(row);
@@ -200,16 +202,23 @@ function RowMatchLine(props: { row: Receipt; busy: boolean; onMatch: (m: Match, 
       {icon}<span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{text}</span>
     </span>
   );
-  if (kind === "matched" && m) return line("var(--success)", "Matched · " + chargeText(m), <Icon size={14}><path d="m5 12 5 5L20 7" /></Icon>);
+  const chargeBtn = (mm: Match, children: React.ReactNode, extra?: React.CSSProperties) => (
+    <button type="button" data-open-charge={mm.transaction_id} aria-label={"Open bank charge: " + chargeText(mm)}
+      onClick={(e) => { e.stopPropagation(); if (mm.transaction_id) props.onCharge(mm.transaction_id); }}
+      style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", minHeight: 32, padding: 0, border: 0, background: "transparent", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer", ...extra }}>
+      {children}
+    </button>
+  );
+  if (kind === "matched" && m) return chargeBtn(m, <>{line("var(--success)", "Matched · " + chargeText(m), <Icon size={14}><path d="m5 12 5 5L20 7" /></Icon>)}<Chevron /></>);
   if (kind === "suggested" && m) {
     return (
       <span style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4, padding: "8px 10px", borderRadius: 10, background: "color-mix(in srgb, var(--accent) 9%, transparent)" }}>
-        <span style={{ fontSize: 13, color: "var(--text2)" }}>Looks like this charge:</span>
-        <span style={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{chargeText(m)}</span>
+        <span style={{ fontSize: 13, color: "var(--text2)" }}>Looks like this bank charge:</span>
+        {chargeBtn(m, <><span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{chargeText(m)}</span><Chevron /></>)}
         <span style={{ display: "flex", gap: 8 }}>
-          <button type="button" disabled={props.busy} onClick={(e) => { e.stopPropagation(); props.onMatch(m, "accepted"); }}
+          <button type="button" onClick={(e) => { e.stopPropagation(); props.onMatch(m, "accepted"); }}
             style={{ ...primary, minHeight: 36, padding: "0 16px", display: "inline-flex", alignItems: "center", fontSize: 14 }}>Match</button>
-          <button type="button" disabled={props.busy} onClick={(e) => { e.stopPropagation(); props.onMatch(m, "rejected"); }}
+          <button type="button" onClick={(e) => { e.stopPropagation(); props.onMatch(m, "rejected"); }}
             style={{ ...btn, minHeight: 36, padding: "0 14px", display: "inline-flex", alignItems: "center", fontSize: 14 }}>Not it</button>
         </span>
       </span>
@@ -222,7 +231,11 @@ function RowMatchLine(props: { row: Receipt; busy: boolean; onMatch: (m: Match, 
   return line("var(--text2)", noMatchText(row));
 }
 
-function InboxRow(props: { row: Receipt; now: Date; busy: boolean; onOpen: () => void; onMatch: (m: Match, status: "accepted" | "rejected") => void }) {
+function Chevron() {
+  return <span aria-hidden="true" style={{ display: "inline-flex", flex: "0 0 auto", color: "var(--text2)" }}><Icon size={14}><path d="m9 6 6 6-6 6" /></Icon></span>;
+}
+
+function InboxRow(props: { row: Receipt; now: Date; onOpen: () => void; onMatch: (m: Match, status: "accepted" | "rejected") => void; onCharge: (transactionId: string) => void }) {
   const dates = rowDates(props.row, props.now);
   const row = props.row;
   const sender = senderName(row);
@@ -245,7 +258,7 @@ function InboxRow(props: { row: Receipt; now: Date; busy: boolean; onOpen: () =>
         <span style={{ display: "block", maxWidth: "100%", fontSize: 14, color: "var(--text2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{subjectText(row)}</span>
         {dates ? <span style={{ display: "block", fontSize: 12, color: "var(--text2)", fontVariantNumeric: "tabular-nums" }}>{dates}</span> : null}
         </button>
-        <RowMatchLine row={row} busy={props.busy} onMatch={props.onMatch} />
+        <RowMatchLine row={row} onMatch={props.onMatch} onCharge={props.onCharge} />
       </span>
     </div>
   );
@@ -274,16 +287,35 @@ function DetailLine(props: { label: string; children: React.ReactNode }) {
   );
 }
 
+// A small label that says where a piece of information comes from.
+function SourceTag(props: { kind: "email" | "bank" | "site" }) {
+  const t = props.kind === "email" ? "From the email" : props.kind === "bank" ? "From your bank" : "What the site read from it";
+  const icon = props.kind === "email"
+    ? <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>
+    : props.kind === "bank"
+      ? <><path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18M12 3l9 5H3z" /></>
+      : <><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="4" /></>;
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--text2)" }}>
+      <Icon size={14}>{icon}</Icon>{t}
+    </span>
+  );
+}
+
 function EmailView(props: {
   row: Receipt; busy: boolean; canDelete: boolean;
   onBack: () => void; onDelete: () => void; onRestore: () => void;
   onMatch: (m: Match, status: "accepted" | "rejected") => void;
+  onCharge: (transactionId: string) => void;
 }) {
   const row = props.row;
   const sender = senderName(row);
   const from = parseFrom(row.from_addr);
   const matches = activeMatches(row);
-  const purchaseDay = row.txn_date && row.txn_date.length >= 10 ? prettyDate(row.txn_date.slice(0, 10)) : "";
+  const day = row.txn_date && row.txn_date.length >= 10 ? prettyDate(row.txn_date.slice(0, 10)) : "";
+  const amt = amountText(row);
+  const whoRead = (row.counterparty || row.merchant || "").trim();
+  const section: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 8, marginBottom: 18 };
   return (
     <div data-screen="receipt-email">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "0 -10px", minHeight: 52 }}>
@@ -297,61 +329,66 @@ function EmailView(props: {
         ) : null}
       </div>
 
-      {/* What it is: the amount and where, large. */}
-      <div style={{ display: "flex", gap: 12, alignItems: "center", margin: "4px 0 14px" }}>
-        <Avatar name={sender} size={48} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 17, fontWeight: 700, overflowWrap: "anywhere" }}>{sender}</div>
-          <div style={{ fontSize: 13, color: "var(--text2)" }}>{[purchaseDay ? "Bought " + purchaseDay : "", row.direction ? (row.direction === "in" ? "Money in" : "Money out") : ""].filter(Boolean).join(" · ") || fullTime(row.received_at)}</div>
+      {/* 1. The email as it arrived: its own subject, sender and time. Nothing here is guessed. */}
+      <div style={section}>
+        <SourceTag kind="email" />
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+          <Avatar name={sender} size={44} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 17, fontWeight: 700, overflowWrap: "anywhere" }}>{subjectText(row)}</div>
+            <div style={{ fontSize: 13, color: "var(--text2)", overflowWrap: "anywhere" }}>{from.name && from.address ? from.name + " <" + from.address + ">" : from.address || from.name || "Unknown sender"}</div>
+            <div style={{ fontSize: 13, color: "var(--text2)" }}>{fullTime(row.received_at)}</div>
+          </div>
         </div>
-        {amountText(row) ? <div style={{ flex: "0 0 auto", fontSize: 24, fontWeight: 750, fontVariantNumeric: "tabular-nums" }}>{amountText(row)}</div> : null}
       </div>
 
-      {/* The bank charge it goes with. */}
-      <h3 style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text2)" }}>Bank charge</h3>
-      {matches.length === 0 ? (
-        <div style={{ ...card, marginBottom: 18 }}>
-          <p style={muted}>{row.parse_status === "gmail_verify" ? "This is Gmail's forwarding confirmation, not a receipt." : noMatchText(row) + ". Receipts are checked again after every bank sync."}</p>
+      {/* 2. What the site pulled out of that email. */}
+      <div style={section}>
+        <SourceTag kind="site" />
+        <div style={{ ...card, padding: "4px 14px" }}>
+          <DetailLine label="Amount">{amt || <span style={muted}>Not found</span>}</DetailLine>
+          <DetailLine label={dateWord(row)}>{day || <span style={muted}>Not found</span>}</DetailLine>
+          <DetailLine label="Who">{whoRead || <span style={muted}>Not found</span>}</DetailLine>
+          <DetailLine label="Money">{row.direction === "in" ? "Coming in" : row.direction === "out" ? "Going out" : <span style={muted}>Not sure</span>}</DetailLine>
+          {(row.memo || "").trim() ? <DetailLine label="Note">{memoNode(row)}</DetailLine> : null}
+          <p style={{ ...muted, fontSize: 12, margin: "8px 0" }}>The site reads these from the email when it arrives. Only these details and the subject are kept, not the full email.</p>
         </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 18 }}>
-          {matches.length > 1 && matches.some((m) => m.status !== "accepted") ? <p style={muted}>Several charges could be this one. Pick the right one.</p> : null}
-          {matches.map((m) => (
-            <div key={String(m.transaction_id) + String(m.status)} style={{ ...card, display: "flex", flexDirection: "column", gap: 10,
-              ...(m.status === "accepted" ? { borderColor: "color-mix(in srgb, var(--success) 45%, transparent)" } : {}) }}>
-              <div style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 15, fontWeight: 650, overflowWrap: "anywhere" }}>{txnName(m)}</span>
-                  <span style={{ display: "block", fontSize: 13, color: "var(--text2)" }}>
-                    {[prettyDate((m.txn_posted || "").slice(0, 10)), m.txn_category || "", m.status === "accepted" ? "Matched" : m.status === "ambiguous" ? "Possible match" : "Suggested match"].filter(Boolean).join(" · ")}
-                  </span>
-                </span>
-                <span style={{ flex: "0 0 auto", fontSize: 15, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{txnAmountText(m)}</span>
-              </div>
-              {(m.status === "suggested" || m.status === "ambiguous") ? (
-                <span style={{ display: "flex", gap: 8 }}>
-                  <button type="button" style={{ ...primary, flex: 1 }} disabled={props.busy} onClick={() => props.onMatch(m, "accepted")}>This is it</button>
-                  <button type="button" style={{ ...btn, flex: 1 }} disabled={props.busy} onClick={() => props.onMatch(m, "rejected")}>Not it</button>
-                </span>
-              ) : m.transaction_id ? (
-                <a href={apiBase() + "/transactions?transaction_id=" + encodeURIComponent(m.transaction_id)} style={{ ...linkBtn, alignSelf: "flex-start", textDecoration: "none", minHeight: 32, padding: 0 }}>Open in Transactions ›</a>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      )}
+      </div>
 
-      {/* The email itself. */}
-      <h3 style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text2)" }}>Email</h3>
-      <div style={{ ...card, padding: "4px 14px" }}>
-        <DetailLine label="Subject">{subjectText(row)}</DetailLine>
-        <DetailLine label="From">{from.name && from.address ? from.name + " <" + from.address + ">" : from.address || from.name || sender}</DetailLine>
-        <DetailLine label="Received">{fullTime(row.received_at)}</DetailLine>
-        {row.merchant ? <DetailLine label="Merchant">{row.merchant}</DetailLine> : null}
-        {row.counterparty && row.counterparty !== row.merchant ? <DetailLine label="Counterparty">{row.counterparty}</DetailLine> : null}
-        <div style={{ padding: "10px 0", fontSize: 14, lineHeight: "21px" }}>
-          {memoNode(row) || <span style={muted}>Only these details are kept from the email, not the full message.</span>}
-        </div>
+      {/* 3. The bank charge it goes with. Tap it for the usual transaction view. */}
+      <div style={section}>
+        <SourceTag kind="bank" />
+        {matches.length === 0 ? (
+          <div style={card}>
+            <p style={muted}>{row.parse_status === "gmail_verify" ? "This is Gmail's forwarding confirmation, not a receipt." : noMatchText(row) + ". Receipts are checked again after every bank sync."}</p>
+          </div>
+        ) : (
+          <>
+            {matches.length > 1 && matches.some((m) => m.status !== "accepted") ? <p style={muted}>Several charges could be this one. Pick the right one.</p> : null}
+            {matches.map((m) => (
+              <div key={String(m.transaction_id) + String(m.status)} style={{ ...card, display: "flex", flexDirection: "column", gap: 10,
+                ...(m.status === "accepted" ? { borderColor: "color-mix(in srgb, var(--success) 45%, transparent)" } : {}) }}>
+                <button type="button" data-open-charge={m.transaction_id} onClick={() => m.transaction_id && props.onCharge(m.transaction_id)}
+                  style={{ display: "flex", gap: 10, alignItems: "center", width: "100%", padding: 0, border: 0, background: "transparent", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }}>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "block", fontSize: 15, fontWeight: 650, overflowWrap: "anywhere" }}>{txnName(m)}</span>
+                    <span style={{ display: "block", fontSize: 13, color: "var(--text2)" }}>
+                      {[prettyDate((m.txn_posted || "").slice(0, 10)), m.txn_category || "", m.status === "accepted" ? "Matched" : m.status === "ambiguous" ? "Possible match" : "Suggested match"].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                  <span style={{ flex: "0 0 auto", fontSize: 15, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{txnAmountText(m)}</span>
+                  <Chevron />
+                </button>
+                {(m.status === "suggested" || m.status === "ambiguous") ? (
+                  <span style={{ display: "flex", gap: 8 }}>
+                    <button type="button" style={{ ...primary, flex: 1 }} onClick={() => props.onMatch(m, "accepted")}>Match</button>
+                    <button type="button" style={{ ...btn, flex: 1 }} onClick={() => props.onMatch(m, "rejected")}>Not it</button>
+                  </span>
+                ) : null}
+              </div>
+            ))}
+          </>
+        )}
       </div>
     </div>
   );
@@ -368,6 +405,8 @@ export default function ReceiptsPage() {
   const [showHidden, setShowHidden] = useState(false);
   const [hiddenCount, setHiddenCount] = useState(0);
   const [total, setTotal] = useState(0);
+  // The bank charge opened in the usual transaction view (same sheet as Transactions).
+  const [chargeId, setChargeId] = useState("");
   const [dismissReady, setDismissReady] = useState(false);
   const [query, setQuery] = useState("");
   // null: not picked yet, so the page opens on "To review" when anything is waiting, else All.
@@ -532,15 +571,29 @@ export default function ReceiptsPage() {
     } finally { setBusy(false); }
   };
 
+  // Optimistic (owner, 2026-12-18: "when I press Match it doesn't happen instantly"): the row
+  // changes on tap, the server call runs behind it, and a failure puts the row back.
   const setMatch = async (row: Receipt, match: Match, status: "accepted" | "rejected") => {
-    setBusy(true); setErr("");
+    setErr("");
+    const patch = (r: Receipt): Receipt => {
+      if (r.id !== row.id) return r;
+      const list = (r.matches || []).map((m) => m.transaction_id === match.transaction_id ? { ...m, status }
+        : status === "accepted" && (m.status === "suggested" || m.status === "ambiguous") ? { ...m, status: "rejected" } : m);
+      const left = list.filter((m) => m.status !== "rejected");
+      const ms = left.some((m) => m.status === "accepted") ? "matched" : left.some((m) => m.status === "suggested") ? "suggested"
+        : left.some((m) => m.status === "ambiguous") ? "ambiguous" : "unmatched";
+      return { ...r, matches: list, match_status: ms, no_match: ms === "unmatched" ? { code: status === "rejected" ? "rejected" : "none" } : r.no_match };
+    };
+    const beforeRows = rows, beforeHidden = hiddenRows;
+    setRows((rs) => rs && rs.map(patch));
+    setHiddenRows((rs) => rs && rs.map(patch));
     try {
       await api("/api/books/receipts/matches", { receipt_id: row.id, transaction_id: match.transaction_id, status });
-      await load();
-      if (showHidden || row.dismissed) setHiddenRows(null);
+      load(false).catch(() => {});
     } catch (e) {
+      setRows(beforeRows); setHiddenRows(beforeHidden);
       setErr(explain(e));
-    } finally { setBusy(false); }
+    }
   };
 
   const list = showHidden ? hiddenRows : rows;
@@ -571,7 +624,7 @@ export default function ReceiptsPage() {
             onBack={closeEmail}
             onDelete={() => softDelete(opened.id, true)}
             onRestore={() => restore(opened.id)}
-            onMatch={(m, status) => setMatch(opened, m, status)} />
+            onMatch={(m, status) => setMatch(opened, m, status)} onCharge={setChargeId} />
         ) : openedLookupDone ? (
           <>
             <div style={{ margin: "0 -10px" }}>
@@ -580,6 +633,8 @@ export default function ReceiptsPage() {
             <Empty text="This email isn't in the list anymore." />
           </>
         ) : <Loading text="Loading email…" />}
+        {chargeId ? <TransactionSheet transactionId={chargeId} onClose={() => setChargeId("")} onChanged={() => { load(false).catch(() => {}); }}
+          openReceipt={(id) => { setChargeId(""); if (id !== openId) openEmail(id); }} /> : null}
         {snackbar}
       </div>
     );
@@ -660,7 +715,7 @@ export default function ReceiptsPage() {
                 {g.rows.map((row) => (
                   <div role="listitem" key={row.id}>
                     <SwipeDelete enabled={dismissReady && !row.dismissed} onDelete={() => softDelete(row.id, false)}>
-                      <InboxRow row={row} now={now.current} busy={busy} onOpen={() => openEmail(row.id)} onMatch={(m, status) => setMatch(row, m, status)} />
+                      <InboxRow row={row} now={now.current} onOpen={() => openEmail(row.id)} onMatch={(m, status) => setMatch(row, m, status)} onCharge={setChargeId} />
                     </SwipeDelete>
                   </div>
                 ))}
@@ -678,6 +733,8 @@ export default function ReceiptsPage() {
           {hiddenCount > 0 ? <>{dismissReady && visible.length > 0 ? " " : ""}<button type="button" style={{ ...linkBtn, minHeight: 32, fontSize: 12 }} onClick={() => { setQuery(""); setShowHidden(true); }}>Deleted and hidden ({hiddenCount})</button></> : null}
         </p>
       ) : null}
+      {chargeId ? <TransactionSheet transactionId={chargeId} onClose={() => setChargeId("")} onChanged={() => { load(false).catch(() => {}); }}
+        openReceipt={(id) => { setChargeId(""); if (id !== openId) openEmail(id); }} /> : null}
       {snackbar}
     </div>
   );
