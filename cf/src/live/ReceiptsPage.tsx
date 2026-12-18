@@ -351,8 +351,8 @@ function EmailView(props: {
           <DetailLine label={dateWord(row)}>{day || <span style={muted}>Not found</span>}</DetailLine>
           <DetailLine label="Who">{whoRead || <span style={muted}>Not found</span>}</DetailLine>
           <DetailLine label="Money">{row.direction === "in" ? "Coming in" : row.direction === "out" ? "Going out" : <span style={muted}>Not sure</span>}</DetailLine>
-          {(row.memo || "").trim() ? <DetailLine label="Note">{memoNode(row)}</DetailLine> : null}
-          <p style={{ ...muted, fontSize: 12, margin: "8px 0" }}>The site reads these from the email when it arrives. Only these details and the subject are kept, not the full email.</p>
+          {(row.memo || "").trim() && row.memo !== row.subject ? <DetailLine label={row.direction === "in" || row.counterparty ? "Memo" : "Items"}>{memoNode(row)}</DetailLine> : null}
+          <p style={{ ...muted, fontSize: 12, margin: "8px 0" }}>The site reads these from the email when it arrives and uses them to file the bank charge. Only these details and the subject are kept, not the full email.</p>
         </div>
       </div>
 

@@ -555,6 +555,7 @@ function ReceiptEmailChip(props: { tx: Txn; actions: Actions; openReceipt?: (rec
               <Icon size={18}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></Icon>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: "block", fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{receiptEmailLabel(m)}</span>
+                {m.memo && m.memo !== m.subject && !/^Not a receipt:/.test(m.memo) ? <span style={{ display: "block", fontSize: 13, color: "var(--text2)", overflowWrap: "anywhere" }}>{m.memo}</span> : null}
                 <span style={{ display: "block", fontSize: 12, color: "var(--text2)" }}>
                   {m.status === "accepted" ? "Matched to this charge" : m.status === "ambiguous" ? "Could be this charge" : "Suggested for this charge"} · Open email
                 </span>

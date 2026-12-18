@@ -353,6 +353,35 @@ function detectKind(subject, from, text) {
   return "generic";
 }
 
+// What was bought, from a receipt's item lines ("Kids sneakers  $40.00" -> "Kids sneakers"),
+// for the AI that files the matching charge (owner, 2026-12-18). Item names only: totals,
+// tax, card, payment and offer lines are skipped, long digit runs (card or account numbers)
+// are removed, and the result is at most 300 characters.
+const ITEM_SKIP = /\b(?:total|subtotal|sub-total|tax|tip|gratuity|shipping|delivery|handling|discount|savings|saved|promo|coupon|credit|balance|payment|paid|charged|charge|card|visa|mastercard|amex|american express|discover|account|refund|fee|fees|change due|cash|order #|order number|invoice|receipt|points|rewards|save|win|up to|starting|per month|a month|per year|amount|deposit|withdraw|transfer|you sent|you received|sent you|paid you)\b|% off/i;
+export function receiptItems(text) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of String(text || "").split(/\n/).slice(0, 400)) {
+    const line = raw.replace(/\s+/g, " ").trim();
+    if (line.length < 4 || line.length > 120 || !/\$\s*\d/.test(line) || ITEM_SKIP.test(line)) continue;
+    const name = line
+      .replace(/(?:USD\s*)?\$\s*[\d,]+(?:\.\d{2})?/g, " ")
+      .replace(/\d{4,}/g, " ")
+      .replace(/\b(?:qty|quantity)\s*:?\s*\d+/gi, " ")
+      .replace(/^\s*\d+\s*[x\u00d7]\s*/i, "")
+      .replace(/\s+/g, " ")
+      .replace(/^[\s:\u2013\u2014|\u2022\u00b7*-]+|[\s:\u2013\u2014|\u2022\u00b7*@-]+$/g, "")
+      .trim();
+    if (name.length < 2 || !/[a-z]/i.test(name) || /@|https?:|www\./i.test(name)) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name.slice(0, 60));
+    if (out.length >= 8) break;
+  }
+  return clip(out.join(", "), 300);
+}
+
 function extractByKind(kind, { subject, from, text, headerDate }) {
   const amounts = parseMoneyAmounts(subject + "\n" + text);
   const headerYmd = dateToYmd(headerDate) || parseYmdInText(String(headerDate || ""));
@@ -378,7 +407,7 @@ function extractByKind(kind, { subject, from, text, headerDate }) {
     amountPick = pickAmount(amounts, ["order total", "grand total", "total charged", "total:"]);
     const orderOf = String(subject || "").match(/order of\s+(.+)$/i);
     merchant = "Amazon";
-    memo = forMemo || (orderOf ? orderOf[1].trim() : "") || lineAfter(text, ["order #", "order number"]) || String(subject || "");
+    memo = forMemo || receiptItems(text) || (orderOf ? orderOf[1].trim() : "") || lineAfter(text, ["order #", "order number"]) || String(subject || "");
   } else if (kind === "zelle" || kind === "zelle_bofa") {
     amountPick = pickAmount(amounts, ["you received", "you sent", "amount", "sent you"]);
     counterparty = firstPerson([
@@ -416,19 +445,19 @@ function extractByKind(kind, { subject, from, text, headerDate }) {
       /\b(?:from|to|merchant)\s*:\s*(.+)$/im,
     ], [subject, text]);
     merchant = counterparty || "PayPal";
-    memo = forMemo || String(subject || "");
+    memo = forMemo || receiptItems(text) || String(subject || "");
   } else if (kind === "toast" || kind === "clover" || kind === "square") {
     amountPick = pickAmount(amounts, ["amount paid", "grand total", "order total", "total:", "total"]);
     const fromPlace = String(subject || "").match(/receipt from\s+(.+)$/i)
       || String(subject || "").match(/your receipt from\s+(.+)$/i)
       || String(text || "").match(/thanks for (?:dining at|visiting)\s+(.+?)(?:\.|$)/im);
     merchant = cleanPersonName(fromPlace ? fromPlace[1] : "") || cleanPersonName(fromName) || (kind === "toast" ? "Toast" : kind === "clover" ? "Clover" : "Square");
-    memo = forMemo || String(subject || "");
+    memo = forMemo || receiptItems(text) || String(subject || "");
   } else {
     amountPick = pickAmount(amounts, ["amount paid", "grand total", "total", "amount", "charged", "received", "sent"]);
     merchant = cleanPersonName(fromName) || fromName || String(subject || "").slice(0, 80);
     if (looksLikeEmailOrBank(merchant)) merchant = String(subject || "").replace(/^\s*(?:fwd|fw)\s*:\s*/i, "").slice(0, 80);
-    memo = forMemo || String(subject || "");
+    memo = forMemo || receiptItems(text) || String(subject || "");
   }
 
   const amount = amountPick ? amountPick.amount : null;

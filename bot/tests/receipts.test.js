@@ -295,3 +295,20 @@ describe("is it a real receipt (invented emails)", () => {
     assert.equal(reparseStoredReceipt({ id: 3, subject: "What's new this week", amount: 9, parse_status: "owner_kept" }).parse_status, "owner_kept");
   });
 });
+
+// 2026-12-18: what was bought goes to the AI that files the charge.
+describe("item names from a receipt (invented emails)", () => {
+  it("keeps item names, skips totals, tax, shipping and card lines", () => {
+    const r = extractReceiptFields({ date: "2026-12-10T19:41:00Z", from: "Shop <orders@shop.example>", subject: "Order confirmation #12345",
+      html: "<table><tr><td>Kids sneakers</td><td>$40.00</td></tr><tr><td>2 x Wool socks</td><td>$8.00</td></tr><tr><td>Shipping</td><td>$5.00</td></tr><tr><td>Order total</td><td>$53.00</td></tr></table><p>Visa ending 4242 charged $53.00</p>" });
+    assert.equal(r.memo, "Kids sneakers, Wool socks");
+  });
+  it("a payment memo still wins over item lines", () => {
+    const r = extractReceiptFields({ date: "2026-12-10T19:41:00Z", from: "Chase <no.reply.alerts@chase.com>", subject: "You received money with Zelle", text: "Alex Taylor sent you $25.00.\nMemo: piano lesson" });
+    assert.equal(r.memo, "piano lesson");
+  });
+  it("long digit runs never reach the item list", () => {
+    const r = extractReceiptFields({ date: "2026-12-10T19:41:00Z", from: "Cafe <r@cafe.example>", subject: "Your receipt from Cafe", text: "Gift for 123456789 $5.00\nTotal $5.00" });
+    assert.ok(!/\d{4,}/.test(r.memo), r.memo);
+  });
+});
