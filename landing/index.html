@@ -156,6 +156,22 @@
   .step { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 20px; }
   .step.done { border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline)); }
   .step-head { display: flex; gap: 14px; align-items: flex-start; }
+  /* Folded steps: one open at a time (only once the script runs; without it every step stays open). */
+  .step { scroll-margin-top: 124px; }
+  .steps.folding .step { padding: 0; }
+  .steps.folding .step-head { padding: 16px 20px; cursor: pointer; border-radius: var(--radius); -webkit-tap-highlight-color: transparent; }
+  .steps.folding .step-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .steps.folding .step-head::after {
+    content: ""; width: 9px; height: 9px; margin: 12px 4px 0 auto; flex: 0 0 auto;
+    border-right: 2px solid var(--text2); border-bottom: 2px solid var(--text2); transform: rotate(45deg); transition: transform .2s;
+  }
+  .steps.folding .step.open .step-head::after { transform: rotate(-135deg); margin-top: 16px; }
+  .steps.folding .step-body { margin-top: 0; padding: 0 20px 20px 68px; }
+  @media (max-width: 560px) { .steps.folding .step-body { padding-left: 20px; } }
+  .steps.folding .step:not(.open) .step-body { display: none; }
+  .step.done .num { font-size: 0; }
+  .step.done .num::before { content: "\2713"; font-size: 18px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .steps.folding .step-head::after { transition: none; } }
   .num { width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 750; display: grid; place-items: center; flex: 0 0 auto; }
   .step.done .num { background: var(--accent); color: var(--accent-ink); }
   .step h3 { margin: 4px 0 4px; font-size: 19px; }
@@ -224,12 +240,12 @@
     <div>
       <span class="eyebrow">A setup guide · Free · Private</span>
       <h1>Your own budget app.<br>Your bank data stays yours.</h1>
-      <p class="lede"><span data-app-name></span> connects to your banks, sorts every charge into categories, and shows where your money goes. This page walks you through making <b>your own copy</b>. It runs in your own free Cloudflare account at its own web address, so nobody else can see your money, not even the person who made it.</p>
+      <p class="lede"><span data-app-name></span> sorts your spending and tracks your budget. It runs in <b>your own</b> free Cloudflare account, so nobody else can see your money.</p>
       <div class="cta">
         <a class="btn cf" href="#before">Start setup</a>
         <a class="btn ghost" href="#features">What it does</a>
       </div>
-      <p class="fine">About 45 minutes of setup, once, on a computer. Email codes and Plaid's checks can make it take longer. No coding.</p>
+      <p class="fine">About 45 minutes, once, on a computer. No coding.</p>
     </div>
 
     <div class="phone" aria-label="Example of the app with made-up numbers">
@@ -304,7 +320,7 @@
   <section id="setup">
     <div class="wrap">
       <h2>Set it up</h2>
-      <p class="sec-lede">Six steps. The <b>Done</b> boxes are your own checklist: this page remembers what you ticked on this device, but it can't check your accounts.</p>
+      <p class="sec-lede">Six steps. Tap a step to open it, and tick <b>Done</b> when you finish: the next one opens. This page remembers what you ticked on this device, but it can't check your accounts.</p>
       <div class="progress"><span id="progress-text">0 of 6 done</span><div class="track"><i id="progress-bar"></i></div></div>
 
       <ol class="steps">
@@ -525,17 +541,54 @@
     document.getElementById("progress-text").textContent = done.length + " of " + steps.length + " done";
     document.getElementById("progress-bar").style.width = (100 * done.length / steps.length) + "%";
   }
-  steps.forEach((s) => {
+  // Fold the steps: one open at a time, starting with the first one not yet done.
+  document.querySelector("ol.steps").classList.add("folding");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function showStep(s) {
+    const top = s.getBoundingClientRect().top;
+    if (top < 120 || top > window.innerHeight * 0.6) s.scrollIntoView({ block: "start", behavior: reduceMotion.matches ? "auto" : "smooth" });
+  }
+  function openStep(s) {
+    steps.forEach((x) => {
+      x.classList.toggle("open", x === s);
+      x.querySelector(".step-head").setAttribute("aria-expanded", x === s ? "true" : "false");
+    });
+  }
+  function nextStep(after) {
+    const rest = steps.slice(after + 1).concat(steps.slice(0, after + 1));
+    return rest.find((x) => !done.includes(x.getAttribute("data-step"))) || null;
+  }
+  steps.forEach((s, i) => {
     const n = s.getAttribute("data-step");
+    const head = s.querySelector(".step-head");
+    const body = s.querySelector(".step-body");
+    body.id = "step-body-" + n;
+    head.setAttribute("role", "button");
+    head.setAttribute("tabindex", "0");
+    head.setAttribute("aria-controls", body.id);
+    function toggle() {
+      const opening = !s.classList.contains("open");
+      openStep(opening ? s : null);
+      if (opening) showStep(s);
+    }
+    head.addEventListener("click", toggle);
+    head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+
     const box = s.querySelector(".check input");
     if (!box) return;
     box.addEventListener("change", () => {
       done = box.checked ? [...new Set([...done, n])] : done.filter((x) => x !== n);
       try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {}
       render();
+      if (box.checked) {
+        const next = nextStep(i);
+        openStep(next);
+        showStep(next || s);
+      }
     });
   });
   render();
+  openStep(nextStep(-1));
 
   // A thin line under the progress bar once it is stuck to the top.
   const bar = document.querySelector(".progress");
