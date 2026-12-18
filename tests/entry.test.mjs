@@ -24,6 +24,8 @@ globalThis.fetch = async (url, init) => {
     plaidCalls.push({ url: u, body: JSON.parse(init.body) });
     return Response.json({ link_token: "link-test-token" });
   }
+  if (u.endsWith("/item/public_token/exchange")) return Response.json({ access_token: "access-sandbox-not-real", item_id: "item-test-1" });
+  if (u.includes("plaid.com/")) return Response.json({ error_code: "TEST_STOP", error_message: "stop here" }, { status: 400 });
   throw new Error("unexpected fetch " + u);
 };
 const { default: app } = await import("../worker/entry.js");
@@ -46,7 +48,7 @@ function kv() {
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 const SITE = "https://budget.example.workers.dev";
 const TOKEN = signJwt({ iss: "https://example.cloudflareaccess.com", aud: "aud-test", exp: Math.floor(Date.now() / 1000) + 3600, email: "owner@example.com" });
-const base = () => ({ DB: openTestDb(), BX_PREFS: kv(), KV: kv(), PLAID_CLIENT_ID: "client-test", PLAID_SECRET: "secret-test-not-real" });
+const base = () => ({ DB: openTestDb(), BX_PREFS: kv(), PLAID_CLIENT_ID: "client-test", PLAID_SECRET: "secret-test-not-real" });
 const env = { ...base(), TEAM_DOMAIN: "example.cloudflareaccess.com", POLICY_AUD: "aud-test" };
 const call = (path, e, init = {}) => app.fetch(new Request(SITE + path, { ...init, headers: { "Cf-Access-Jwt-Assertion": TOKEN, ...(init.headers || {}) } }), e, ctx);
 
@@ -75,6 +77,11 @@ check("PLAID_ENV=production uses Plaid production", plaidCalls.at(-1).url.starts
 
 const noKeys = await call("/api/books/banks/link-token", { ...env, PLAID_SECRET: "" }, { method: "POST", headers: { "Content-Type": "application/json", Origin: SITE }, body: "{}" });
 check("a missing Plaid secret names the fix", (await noKeys.text()).includes("PLAID_SECRET"));
+
+const oneStore = { ...env, BX_PREFS: kv() };
+await call("/api/books/banks/exchange", oneStore, { method: "POST", headers: { "Content-Type": "application/json", Origin: SITE }, body: JSON.stringify({ public_token: "public-sandbox-not-real", institution: { id: "ins_1", name: "Test Bank" } }) });
+const savedItems = JSON.parse((await oneStore.BX_PREFS.get("items")) || "{}");
+check("a new bank login is saved in the one shared KV store", savedItems["item-test-1"] && savedItems["item-test-1"].access_token === "access-sandbox-not-real", JSON.stringify(Object.keys(savedItems)));
 
 const hook = await app.fetch(new Request(SITE + "/plaid", { method: "POST", body: "{}" }), env, ctx);
 check("an unsigned Plaid webhook is refused (and never needs Access)", hook.status === 401);

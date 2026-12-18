@@ -105,10 +105,8 @@ You don't need Plaid's free trial yet. That's for real banks, later.
      in your GitHub account. Your GitHub name should then show in this box.
    - **Create private Git repository:** tick this box.
    - **Project name:** leave `budget-explorer`.
-   - **KV namespace (there are two; they hold your settings and sync status):** leave both on **+ Create new**, but give them
-     **different names**, or the deploy fails:
-     - first one: `budget-explorer-prefs`
-     - second one: `budget-explorer-sync`
+   - **KV namespace** (keeps your settings and sync status): leave it on **+ Create new**
+     and the name `budget-explorer`.
    - **D1 database** (where your transactions are kept): leave **+ Create new** and the
      name `budget-db`. Leave **Database
      location hint** and **Enable read replication** as they are.
@@ -251,8 +249,8 @@ ask them what changed.
   sees them.
 - **To delete everything:** delete only what this app made, not whole accounts you may
   use for other things.
-  - Cloudflare: the app under **Workers & Pages**, the D1 database `budget-db`, the two KV
-    stores `budget-explorer-prefs` and `budget-explorer-sync`, and the Access application
+  - Cloudflare: the app under **Workers & Pages**, the D1 database `budget-db`, the KV store
+    `budget-explorer`, and the Access application
     for your site (**Zero Trust → Access → Applications**).
   - GitHub: your copy of the app.
   - Plaid: remove your banks, or close the account if you made it only for this.

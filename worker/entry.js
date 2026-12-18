@@ -7,9 +7,11 @@ import site from "../cf/deploy/worker.js";
 import bot, { BudgetBotRPC } from "../bot/src/index.js";
 
 // The bank sync reads PLAID_SECRET_PROD. Friends set one secret, PLAID_SECRET.
+// It also reads env.KV; here that is the website's one store, BX_PREFS. The bank sync's
+// keys ("items", "plaid_sync_pending", "plaid_wk:*") never clash with the website's.
 // PUBLIC_ORIGIN is this site's own address, used for Plaid's webhook URL.
 function botEnv(env, origin) {
-  return { ...env, PLAID_SECRET_PROD: env.PLAID_SECRET_PROD || env.PLAID_SECRET, PUBLIC_ORIGIN: origin || "" };
+  return { ...env, KV: env.KV || env.BX_PREFS, PLAID_SECRET_PROD: env.PLAID_SECRET_PROD || env.PLAID_SECRET, PUBLIC_ORIGIN: origin || "" };
 }
 
 function localBot(env, origin, ctx) {

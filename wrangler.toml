@@ -21,15 +21,11 @@ database_name = "budget-db"
 database_id = "f897e500-c01b-4a83-85cf-8800fffacf63"
 migrations_dir = "migrations"
 
-# Website preferences (per signed-in person).
+# One key-value store for website preferences and bank sync bookkeeping (Plaid logins,
+# sync flags). The bank sync reads it as env.KV (see worker/entry.js); key names don't overlap.
 [[kv_namespaces]]
 binding = "BX_PREFS"
 id = "ac4ecde61cda488295e7da099cc0bf76"
-
-# Bank sync bookkeeping (Plaid logins, sync flags).
-[[kv_namespaces]]
-binding = "KV"
-id = "e1215044f5fe477f88c80306d0d28551"
 
 # Cloudflare Workers AI (free daily allowance). Used by the optional AI helper.
 [ai]

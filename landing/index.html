@@ -457,11 +457,7 @@
             <ol>
               <li><b>Git account:</b> tap <b>New GitHub connection</b> and allow it. Your GitHub name should then show in this box.</li>
               <li>Tick <b>Create private Git repository</b>.</li>
-              <li>There are <b>two</b> “Name your KV namespace” boxes. Give them different names:
-                <div class="copyrow"><span class="lbl">First one</span><button class="copy" data-copy="budget-explorer-prefs"></button></div>
-                <div class="copyrow"><span class="lbl">Second one</span><button class="copy" data-copy="budget-explorer-sync"></button></div>
-              </li>
-              <li>Leave the project name, the D1 database (<code>budget-db</code>, where your transactions are kept), and the commands as they are. The two KV stores hold your settings and sync status.</li>
+              <li>Leave the project name, the KV namespace, the D1 database and the commands as they are. (D1 <code>budget-db</code> keeps your transactions; the KV store keeps settings and sync status.)</li>
               <li><b>PLAID_CLIENT_ID</b>: your client_id. <b>PLAID_SECRET</b>: your <b>Sandbox</b> secret, even if the hint says Production.</li>
               <li><b>PLAID_ENV</b>:
                 <div class="copyrow"><span class="lbl">For pretend banks</span><button class="copy" data-copy="sandbox"></button></div>
@@ -524,7 +520,7 @@
       <details class="faq"><summary>How do updates work?</summary><p>Your copy checks for a new version every Monday and updates itself. Your data and settings stay. You can turn automatic updates off in your GitHub copy (Actions → Update Budget Explorer → ⋯ → Disable workflow) and update by hand instead.</p></details>
       <details class="faq"><summary>Can I try it without connecting a real bank?</summary><p>Yes, and we suggest it. Steps 3 to 6 use Plaid's pretend banks. To switch to real banks later, see “Switching to your real banks” in the written guide. Pretend transactions stay until you archive them in Settings.</p></details>
       <details class="faq"><summary>What if my bank says “sign in again”?</summary><p>In Settings → Accounts, tap Reconnect on that bank. Don't remove it and add it again: Plaid's free plan counts every new connection, even removed ones.</p></details>
-      <details class="faq"><summary>How do I delete everything?</summary><p>Delete only what this app made, not whole accounts you may use for other things. In Cloudflare: the app (Workers &amp; Pages → budget-explorer), the D1 database <code>budget-db</code>, the two KV stores <code>budget-explorer-prefs</code> and <code>budget-explorer-sync</code>, and the Access application for your site (Zero Trust → Access → Applications). In GitHub: your copy of the app. In Plaid: remove your banks, or close the account if you made it only for this.</p></details>
+      <details class="faq"><summary>How do I delete everything?</summary><p>Delete only what this app made, not whole accounts you may use for other things. In Cloudflare: the app (Workers &amp; Pages → budget-explorer), the D1 database <code>budget-db</code>, the KV store <code>budget-explorer</code>, and the Access application for your site (Zero Trust → Access → Applications). In GitHub: your copy of the app. In Plaid: remove your banks, or close the account if you made it only for this.</p></details>
     </div>
   </section>
 

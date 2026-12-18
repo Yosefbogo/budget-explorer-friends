@@ -135,6 +135,8 @@ describe("d1 ledger", { concurrency: false }, () => {
     assert.match(wrangler, /30 11 \* \* \*/);
     assert.match(wrangler, /main = "worker\/entry\.js"/);
     assert.doesNotMatch(wrangler, /r2_buckets|\[\[services\]\]|send_email/);
+    // One KV store, so the Deploy page shows one name box and nothing has to be renamed.
+    assert.equal((wrangler.match(/\[\[kv_namespaces\]\]/g) || []).length, 1);
     assert.doesNotMatch(src, /PLAID_DATA|R2Bucket|r2_buckets/);
     assert.match(src, /export class BudgetBotRPC extends WorkerEntrypoint/);
     assert.doesNotMatch(src, /api\.telegram\.org/);
