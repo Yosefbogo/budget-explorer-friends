@@ -86,7 +86,11 @@ function siteSettingsValidate(input) {
     const from = String((t && t.from) || ""), to = String((t && t.to) || "");
     if (!category && !from && !to) continue;
     if (!category || !isoDate(from) || !isoDate(to) || from > to) return { error: "bad-setting", field: "trips" };
-    out.trips.push({ category, from, to });
+    // Local currency (Trip Mode). Pesos when unset; only saved when it is something else, so a
+    // pesos trip is stored exactly as before.
+    const currency = t && t.currency != null && t.currency !== "" ? String(t.currency).toUpperCase() : "COP";
+    if (!TRIP_LOCAL_CURRENCIES.includes(currency)) return { error: "bad-setting", field: "trips" };
+    out.trips.push(currency === "COP" ? { category, from, to } : { category, from, to, currency });
   }
   if (!Array.isArray(v.conventions) || v.conventions.length > 40) return { error: "bad-setting", field: "conventions" };
   out.conventions = v.conventions.map((x) => text(x, 500)).filter(Boolean);

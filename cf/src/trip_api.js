@@ -43,16 +43,46 @@ const TRIP_WALLETS = { cash: TRIP_CASH_ACCOUNT, free: TRIP_FREE_ACCOUNT, card: T
 const TRIP_COLUMNS = ["orig_amount", "orig_currency", "fx_rate", "trip_cat", "trip_test", "trip_days", "archived", "archived_at", "archive_reason", "source", "iso_currency"];
 const TRIP_FREE_KEY = "trip_free_cash";
 const TRIP_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
-const TRIP_CURRENCIES = ["COP", "USD"];
+// A trip's local currency: Settings -> Trips (currency), pesos when unset. Amounts in a currency
+// without cents (pesos, yen, ...) are whole numbers; the rest keep 2 decimals. The DB columns and
+// API fields still say "cop" (trip_cash_funding.cop, left_cop, ...): they hold the trip's own
+// currency, which for every trip saved before this was pesos.
+const TRIP_LOCAL_CURRENCIES = ["COP", "EUR", "GBP", "MXN", "CAD", "ILS", "JPY", "CHF", "AUD", "BRL", "PEN", "ARS", "CLP", "DOP", "CRC", "THB", "INR", "TRY", "KRW", "VND", "IDR", "MAD", "ZAR", "NZD", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "ISK", "AED", "EGP", "PHP", "TWD", "SGD", "HKD", "CNY"];
+const TRIP_WHOLE = ["COP", "JPY", "CLP", "KRW", "VND", "IDR", "ISK", "HUF", "TWD"];
+function tripCur(trip) {
+  const c = trip && typeof trip.currency === "string" ? trip.currency.toUpperCase() : "";
+  return TRIP_LOCAL_CURRENCIES.includes(c) ? c : "COP";
+}
+function tripWhole(cur) {
+  return TRIP_WHOLE.includes(cur);
+}
+function tripRoundLocal(n, cur) {
+  return tripWhole(cur) ? Math.round(n) : tripRound2(n);
+}
+function tripLocalAmountOk(n, cur) {
+  return typeof n === "number" && Number.isFinite(n) && (tripWhole(cur) ? Number.isInteger(n) : Math.abs(n * 100 - Math.round(n * 100)) < 1e-6);
+}
+// Local units per dollar: 2 decimals for big rates (pesos: unchanged), 6 for small ones (euros).
+function tripRateRound(r) {
+  return r >= 100 ? Math.round(r * 100) / 100 : Math.round(r * 1e6) / 1e6;
+}
+// The currencies a spend may use on this trip: its own, or dollars.
+function tripCurrencies(trip) {
+  return [tripCur(trip), "USD"];
+}
 const TRIP_RECENT = 60;
 // Only until a trip has funding with dollars: then the pool rate prices every cash spend.
+// Pesos only: a trip in another currency has no made-up rate (it uses the daily feed or a typed one).
 const TRIP_COP_TEMPORARY = TRIP_MATCH_TEMP_RATE;
+function tripTempRate(cur) {
+  return cur === "COP" ? TRIP_COP_TEMPORARY : null;
+}
 const TRIP_CASH_SOURCES = ["exchange", "atm", "other"];
 const TRIP_MAX_DAYS = 60;
 const TRIP_ADJUST = "Cash count adjustment";
 const TRIP_RATE_SOURCES = [
-  { name: "open.er-api.com", url: "https://open.er-api.com/v6/latest/USD", pick: (j) => j && j.result === "success" && j.rates && j.rates.COP },
-  { name: "fawazahmed0/currency-api", url: "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json", pick: (j) => j && j.usd && j.usd.cop },
+  { name: "open.er-api.com", url: "https://open.er-api.com/v6/latest/USD", pick: (j, cur) => j && j.result === "success" && j.rates && j.rates[cur] },
+  { name: "fawazahmed0/currency-api", url: "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json", pick: (j, cur) => j && j.usd && j.usd[cur.toLowerCase()] },
 ];
 const tripReadyCache = new WeakMap();
 
@@ -83,7 +113,7 @@ function tripNotReady() {
 function tripList() {
   const list = AI_HOUSE && Array.isArray(AI_HOUSE.trips) ? AI_HOUSE.trips : [];
   return list
-    .map((t) => ({ category: String((t && t.category) || "").trim(), from: String((t && t.from) || ""), to: String((t && t.to) || "") }))
+    .map((t) => ({ category: String((t && t.category) || "").trim(), from: String((t && t.from) || ""), to: String((t && t.to) || ""), currency: tripCur(t) }))
     .filter((t) => t.category);
 }
 
@@ -125,12 +155,12 @@ function tripFreeKey(test) {
   return TRIP_FREE_KEY + (test ? "_test" : "");
 }
 
-async function tripFreeStart(env, test) {
+async function tripFreeStart(env, test, cur) {
   const kv = env.BX_PREFS;
   if (!kv) return null;
   try {
     const v = JSON.parse((await kv.get(tripFreeKey(test))) || "null");
-    if (v && Number.isFinite(Number(v.amount)) && TRIP_CURRENCIES.includes(v.currency) && typeof v.set_at === "string") {
+    if (v && Number.isFinite(Number(v.amount)) && (v.currency === "USD" || v.currency === (cur || "COP")) && typeof v.set_at === "string") {
       return { amount: Number(v.amount), currency: v.currency, set_at: v.set_at };
     }
   } catch (e) {}
@@ -169,13 +199,14 @@ function tripCardEntry(row) {
     category: row.trip_cat || "", trip: row.category, note: row.note || "", created_at: row.created_at };
 }
 
-async function tripMarket(db) {
-  const row = await dbFirst(db, "SELECT rate, day, source, fetched_at FROM fx_rates WHERE base = 'USD' AND quote = 'COP' ORDER BY day DESC LIMIT 1");
+async function tripMarket(db, cur) {
+  const row = await dbFirst(db, "SELECT rate, day, source, fetched_at FROM fx_rates WHERE base = 'USD' AND quote = ? ORDER BY day DESC LIMIT 1", [cur || "COP"]);
   if (!row) return null;
   return { rate: Number(row.rate), day: row.day, source: row.source || "", fetched_at: row.fetched_at || null, stale: row.day < todayET() };
 }
 
-async function tripWallets(env, test) {
+async function tripWallets(env, test, cur) {
+  cur = cur || "COP";
   const db = env.DB;
   const rows = await dbAll(db, `SELECT t.account_id AS account_id, COALESCE(t.orig_currency, 'USD') AS cur,
       SUM(t.amount) AS usd, SUM(COALESCE(t.orig_amount, t.amount)) AS orig,
@@ -184,17 +215,18 @@ async function tripWallets(env, test) {
     FROM transactions t
     WHERE t.account_id IN (?, ?) AND ${tripScope(test)}
     GROUP BY t.account_id, cur`, [TRIP_CASH_ACCOUNT, TRIP_FREE_ACCOUNT]);
-  const cashCop = rows.find((r) => r.account_id === TRIP_CASH_ACCOUNT && r.cur === "COP");
+  const cashCop = rows.find((r) => r.account_id === TRIP_CASH_ACCOUNT && r.cur === cur);
   const topUsd = Number(cashCop?.topup_usd) || 0, topCop = Number(cashCop?.topup_orig) || 0;
   const cash = {
     wallet: "cash", account_id: TRIP_CASH_ACCOUNT, name: "Cash (trip)",
-    cop_left: Math.round(-(Number(cashCop?.orig) || 0)),
+    currency: cur,
+    cop_left: tripRoundLocal(-(Number(cashCop?.orig) || 0), cur),
     usd_left: tripRound2(-(Number(cashCop?.usd) || 0)),
-    rate: topUsd > 0 ? Math.round((topCop / topUsd) * 100) / 100 : null,
-    topped_up_cop: Math.round(topCop),
+    rate: topUsd > 0 ? tripRateRound(topCop / topUsd) : null,
+    topped_up_cop: tripRoundLocal(topCop, cur),
     topped_up_usd: tripRound2(topUsd),
   };
-  const start = await tripFreeStart(env, test);
+  const start = await tripFreeStart(env, test, cur);
   let spentSinceStart = 0;
   if (start) {
     const r = await dbFirst(db, `SELECT SUM(t.orig_amount) AS spent FROM transactions t
@@ -206,7 +238,7 @@ async function tripWallets(env, test) {
   const free = {
     wallet: "free", account_id: TRIP_FREE_ACCOUNT, name: "Free cash",
     start: start ? start.amount : null,
-    currency: start ? start.currency : "COP",
+    currency: start ? start.currency : cur,
     left: start ? tripRound2(start.amount - spentSinceStart) : null,
     balance_usd: tripRound2(freeRows.reduce((s, r) => s + (Number(r.usd) || 0), 0)), // always 0
   };
@@ -214,21 +246,21 @@ async function tripWallets(env, test) {
 }
 
 // The real ATM rate (pesos per dollar over all real top-ups), whatever mode the page is in.
-async function tripAtmRate(env) {
-  return (await tripWallets(env, false)).cash.rate;
+async function tripAtmRate(env, cur) {
+  return (await tripWallets(env, false, cur)).cash.rate;
 }
 
 // Which pesos-per-dollar rate a spend uses, and why.
 //   Cash (trip): the wallet's own ATM rate; before any top-up, the phone's rate, the daily
 //                feed, then nothing.
 //   Free cash:   the phone's rate, else the daily feed, else the ATM rate.
-async function tripRateFor(env, wallet, clientRate, test) {
-  const own = wallet === "cash" ? (await tripWallets(env, test)).cash.rate : null;
+async function tripRateFor(env, wallet, clientRate, test, cur) {
+  const own = wallet === "cash" ? (await tripWallets(env, test, cur)).cash.rate : null;
   if (own) return { rate: own, source: "atm" };
   if (clientRate) return { rate: clientRate, source: "typed" };
-  const market = await tripMarket(env.DB);
+  const market = await tripMarket(env.DB, cur);
   if (market && market.rate > 0) return { rate: market.rate, source: "feed" };
-  const atm = await tripAtmRate(env);
+  const atm = await tripAtmRate(env, cur);
   if (atm) return { rate: atm, source: "atm" };
   return { rate: null, source: "none" };
 }
@@ -271,7 +303,7 @@ async function tripCashFundingReady(db) {
   return Boolean(await dbFirst(db, "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'trip_cash_funding'"));
 }
 
-async function tripCashLedger(db, trip, test, spentCop, options, cashUsd) {
+async function tripCashLedger(db, trip, test, spentCop, options, cashUsd, market) {
   if (!trip || !(await tripCashFundingReady(db))) return null;
   const funding = await dbAll(db, "SELECT id, source, date, cop, usd_cents, bank_id, created_at FROM trip_cash_funding WHERE trip = ? AND test = ? ORDER BY date DESC, created_at DESC", [trip.category, test ? 1 : 0]);
   if (!test && funding.length === 0 && trip.to < todayET()) return null;
@@ -288,7 +320,8 @@ async function tripCashLedger(db, trip, test, spentCop, options, cashUsd) {
   // Negative when more pesos were spent than received (short_cop says by how many).
   return { funding, received_cop: receivedCop, spent_cop: spentCop, left_cop: receivedCop - spentCop, short_cop: Math.max(0, spentCop - receivedCop),
     funded_usd: fundedUsd, gross_funded_usd: tripRound2(grossCents / 100), refunds_usd: refunds, net_funded_usd: fundedUsd,
-    pool_rate: poolRate, rate_is_temp: poolRate == null, reference_rate: poolRate == null ? TRIP_COP_TEMPORARY : poolRate,
+    pool_rate: poolRate, rate_is_temp: poolRate == null, currency: tripCur(trip),
+    reference_rate: poolRate != null ? poolRate : (tripTempRate(tripCur(trip)) || (market && market.rate > 0 ? market.rate : null)),
     cash_usd: cash, left_usd: poolRate == null ? null : tripRound2(fundedUsd - cash) };
 }
 
@@ -337,7 +370,7 @@ async function postTripCashFunding(req, env) {
   if (!TRIP_CASH_SOURCES.includes(v.source)) return jsonRes({ error: "trip-cash-source" }, 400);
   const cop = tripPositive(v.cop, 100000000);
   const usd = typeof v.usd === "number" ? v.usd : NaN;
-  if (!Number.isInteger(cop) || !Number.isFinite(usd) || usd < 0 || usd > 100000 || (v.source !== "other" && usd < 0.01)) {
+  if (!tripLocalAmountOk(cop, tripCur(trip)) || !Number.isFinite(usd) || usd < 0 || usd > 100000 || (v.source !== "other" && usd < 0.01)) {
     return jsonRes({ error: "bad-amount" }, 400);
   }
   const bankId = typeof v.bank_id === "string" && v.bank_id ? v.bank_id : null;
@@ -378,7 +411,7 @@ async function postTripEditFunding(req, env) {
   const sets = [], binds = [];
   if (has("cop")) {
     const cop = tripPositive(v.cop, 100000000);
-    if (!Number.isInteger(cop)) return jsonRes({ error: "bad-amount" }, 400);
+    if (!tripLocalAmountOk(cop, tripCur(tripPick(row.trip)))) return jsonRes({ error: "bad-amount" }, 400);
     sets.push("cop = ?"); binds.push(cop);
   }
   if (has("date")) {
@@ -492,6 +525,7 @@ async function getTrip(req, url, env) {
   if (!ready) return jsonRes({ ...base, subcategories: [], wallets: null, recent: [], transactions: [], summary: null, atm: [], market: null, dashboard: null, card_candidates: [] });
   base.subcategories = trip ? await tripSubcats(env, trip.category) : [];
   const tripCat = trip ? trip.category : "";
+  const cur = tripCur(trip);
   const scope = tripScope(test);
   // Link typed card charges and ATM rows that are clearly matched before reading anything, so
   // the page never shows a charge twice while the bot's next sync is still hours away.
@@ -510,19 +544,19 @@ async function getTrip(req, url, env) {
       WHERE t.transaction_id LIKE 'trip:%' AND t.transaction_id NOT LIKE '%:in' AND ${scope}
       ORDER BY t.created_at DESC, t.rowid DESC LIMIT ?`, [TRIP_RECENT]),
     dbAll(db, `SELECT COALESCE(NULLIF(t.trip_cat, ''), 'Other') AS cat, SUM(t.amount) AS usd,
-        SUM(CASE WHEN t.orig_currency = 'COP' THEN t.orig_amount ELSE 0 END) AS cop, COUNT(*) AS n
+        SUM(CASE WHEN t.orig_currency = ? THEN t.orig_amount ELSE 0 END) AS cop, COUNT(*) AS n
       FROM transactions t
       WHERE t.transaction_id LIKE 'trip:%' AND t.transaction_id NOT LIKE '%:in' AND ${scope}
         AND t.account_id <> '${TRIP_CARD_ACCOUNT}' AND lower(trim(t.category)) = lower(trim(?))
-      GROUP BY cat ORDER BY usd DESC`, [tripCat]),
+      GROUP BY cat ORDER BY usd DESC`, [cur, tripCat]),
     // Card spending per day, by the day it really happened (Plaid's authorized date), typed card
     // charges still waiting for the bank included.
     dbAll(db, `SELECT COALESCE(t.authorized_date, t.date) AS date, SUM(t.amount) AS usd, COUNT(*) AS n FROM transactions t
       WHERE (t.transaction_id NOT LIKE 'trip:%' OR t.account_id = '${TRIP_CARD_ACCOUNT}') AND ${TRIP_COUNTED} AND lower(trim(t.category)) = lower(trim(?))
       GROUP BY COALESCE(t.authorized_date, t.date)`, [tripCat]),
-    tripWallets(env, test),
+    tripWallets(env, test, cur),
     trip ? tripAtmCandidates(db, trip) : Promise.resolve([]),
-    tripMarket(db),
+    tripMarket(db, cur),
     dbAll(db, `SELECT t.date, t.amount, t.trip_days FROM transactions t
       WHERE t.transaction_id LIKE 'trip:%' AND t.transaction_id NOT LIKE '%:in' AND ${scope}
         AND t.account_id <> '${TRIP_CARD_ACCOUNT}' AND lower(trim(t.category)) = lower(trim(?))`, [tripCat]),
@@ -544,7 +578,7 @@ async function getTrip(req, url, env) {
   const cardsCount = cardRows.reduce((s, r) => s + (Number(r.n) || 0), 0);
   const summary = {
     trip: tripCat,
-    by_category: byCat.map((r) => ({ category: r.cat, usd: tripRound2(Number(r.usd) || 0), cop: Math.round(Number(r.cop) || 0), count: Number(r.n) || 0 })),
+    by_category: byCat.map((r) => ({ category: r.cat, usd: tripRound2(Number(r.usd) || 0), cop: tripRoundLocal(Number(r.cop) || 0, cur), count: Number(r.n) || 0 })),
     cash_usd: tripRound2(cash),
     cards_usd: tripRound2(cardsUsd),
     cards_count: cardsCount,
@@ -578,7 +612,7 @@ async function getTrip(req, url, env) {
     };
   }
   const spentCop = byCat.reduce((total, row) => total + (Number(row.cop) || 0), 0);
-  const cash_ledger = await tripCashLedger(db, trip, test, spentCop, matched ? matched.atm_options : {}, cash);
+  const cash_ledger = await tripCashLedger(db, trip, test, spentCop, matched ? matched.atm_options : {}, cash, market);
   const linkedAtms = new Set((cash_ledger?.funding || []).map((row) => row.bank_id).filter(Boolean));
   const ledgerTransactions = transactions.filter((entry) => entry.kind !== "card" || !linkedAtms.has(entry.id));
   // Spending by subcategory, cash and cards together (an ATM withdrawal that funded pesos is
@@ -590,11 +624,11 @@ async function getTrip(req, url, env) {
     const x = subTotals.get(key) || { category: key, usd: 0, cop: 0, count: 0, cash_usd: 0, card_usd: 0 };
     const u = Number(e.usd) || 0;
     x.usd += u; x.count += 1;
-    if (e.kind === "card" || e.wallet === "card") x.card_usd += u; else { x.cash_usd += u; if (e.currency === "COP") x.cop += Number(e.amount) || 0; }
+    if (e.kind === "card" || e.wallet === "card") x.card_usd += u; else { x.cash_usd += u; if (e.currency === cur) x.cop += Number(e.amount) || 0; }
     subTotals.set(key, x);
   }
   summary.by_category = [...subTotals.values()]
-    .map((x) => ({ ...x, usd: tripRound2(x.usd), cop: Math.round(x.cop), cash_usd: tripRound2(x.cash_usd), card_usd: tripRound2(x.card_usd) }))
+    .map((x) => ({ ...x, usd: tripRound2(x.usd), cop: tripRoundLocal(x.cop, cur), cash_usd: tripRound2(x.cash_usd), card_usd: tripRound2(x.card_usd) }))
     .sort((a, b) => b.usd - a.usd);
   const card_candidates = trip && !test ? await tripCardCandidates(db, trip, linkedAtms) : [];
   if (cash_ledger) {
@@ -754,7 +788,8 @@ async function postTripSpend(req, env) {
   // wallet "card": a card charge typed now, matched to the bank's row when it syncs.
   const byCard = v.wallet === "card";
   if (byCard && !(await tripCardReady(db))) return tripNotReady();
-  const pooled = !byCard && v.pooled === true && v.currency === "COP";
+  const cur = tripCur(trip);
+  const pooled = !byCard && v.pooled === true && v.currency === cur;
   const wallet = byCard ? "card" : (pooled || v.wallet === "free" ? "free" : (v.wallet === "cash" ? "cash" : null));
   if (!wallet) return jsonRes({ error: "trip-wallet" }, 400);
   let cardId = null;
@@ -763,9 +798,9 @@ async function postTripSpend(req, env) {
     if (!acct) return jsonRes({ error: "trip-card" }, 400);
     cardId = acct.account_id;
   }
-  const currency = TRIP_CURRENCIES.includes(v.currency) ? v.currency : null;
-  if (!currency || (wallet === "cash" && currency !== "COP")) return jsonRes({ error: "trip-currency" }, 400);
-  const amount = tripPositive(v.amount, currency === "COP" ? 100000000 : 100000);
+  const currency = tripCurrencies(trip).includes(v.currency) ? v.currency : null;
+  if (!currency || (wallet === "cash" && currency !== cur)) return jsonRes({ error: "trip-currency" }, 400);
+  const amount = tripPositive(v.amount, currency === "USD" ? 100000 : 100000000);
   if (amount == null) return jsonRes({ error: "bad-amount" }, 400);
   const date = isoDate(v.date);
   if (!date) return jsonRes({ error: "bad-date" }, 400);
@@ -779,22 +814,24 @@ async function postTripSpend(req, env) {
   if (!Number.isInteger(days) || days < 1 || days > TRIP_MAX_DAYS) return jsonRes({ error: "trip-days" }, 400);
   const test = v.test === true;
   let rate = 1, rateSource = "usd";
-  if (currency === "COP") {
+  if (currency !== "USD") {
     // Cash: once the trip has funding with dollars, the pool rate prices it (a typed rate is not
     // used). Before that, the typed rate, the daily feed, or (pooled) a temporary 3,500 that is
     // priced again as soon as funding is added.
     const pool = wallet !== "card" && (await tripCashFundingReady(db)) ? await tripMatchPoolState(db, trip.category, test) : null;
     if (pool && pool.rate) { rate = pool.rate; rateSource = "pool"; }
     else {
-      const r = await tripRateFor(env, wallet === "card" ? "free" : wallet, pooled ? null : tripPositive(v.rate, 100000), test);
+      // Pesos pooled ignore a typed rate (the temporary 3,500 stands in); other currencies have no
+      // temporary rate, so a typed one is used.
+      const r = await tripRateFor(env, wallet === "card" ? "free" : wallet, pooled && tripTempRate(cur) ? null : tripPositive(v.rate, 100000), test, cur);
       rate = r.rate; rateSource = r.source;
-      if (!rate && pooled) { rate = TRIP_COP_TEMPORARY; rateSource = "temporary"; }
+      if (!rate && pooled && tripTempRate(cur)) { rate = tripTempRate(cur); rateSource = "temporary"; }
     }
-    if (!rate || rate < 1) return jsonRes({ error: "trip-rate" }, 400);
+    if (!rate || !(rate >= (cur === "COP" ? 1 : 0.0001))) return jsonRes({ error: "trip-rate" }, 400);
   }
   const usd = tripRound2(amount / rate);
   if (!(usd > 0)) return jsonRes({ error: "bad-amount" }, 400);
-  const orig = currency === "COP" ? Math.round(amount) : tripRound2(amount);
+  const orig = tripRoundLocal(amount, currency);
   const now = isoNow();
   const label = name;
   const common = { date, now, currency, rate, note, test, days };
@@ -829,15 +866,18 @@ async function postTripTopup(req, env) {
   const cop = tripPositive(v.cop, 100000000);
   const usd = tripPositive(v.usd, 100000);
   if (cop == null || usd == null) return jsonRes({ error: "bad-amount" }, 400);
+  // The currency of the trip it is for (named, else the one happening now), pesos when none.
+  const cur = tripCur(tripPick(typeof v.trip === "string" ? v.trip : ""));
   const date = isoDate(v.date);
   if (!date) return jsonRes({ error: "bad-date" }, 400);
   const note = asOptionalText(v.note, 200);
   if (note == null) return jsonRes({ error: "trip-note" }, 400);
-  const usd2 = tripRound2(usd), cop0 = Math.round(cop);
-  const rate = Math.round((cop0 / usd2) * 100) / 100;
+  const usd2 = tripRound2(usd), cop0 = tripRoundLocal(cop, cur);
+  if (!(cop0 > 0)) return jsonRes({ error: "bad-amount" }, 400);
+  const rate = tripRateRound(cop0 / usd2);
   const now = isoNow();
   await dbBatch(db, [tripRow({ id: txnId, account: TRIP_CASH_ACCOUNT, date, now, usd: -usd2, name: "ATM cash in", merchant: "ATM cash in",
-    category: "Transfer", note, orig: -cop0, currency: "COP", rate, tripCat: null, test: v.test === true })]);
+    category: "Transfer", note, orig: -cop0, currency: cur, rate, tripCat: null, test: v.test === true })]);
   const entry = await tripExisting(db, txnId);
   return jsonRes({ ok: true, duplicate: false, entry });
 }
@@ -935,15 +975,16 @@ async function postTripFreeCash(req, env) {
   const v = body.value || {};
   if (!env.BX_PREFS) return jsonRes({ error: "prefs-unbound" }, 503);
   const key = tripFreeKey(v.test === true);
-  const currency = TRIP_CURRENCIES.includes(v.currency) ? v.currency : null;
+  const tripCurrency = tripCur(tripPick(typeof v.trip === "string" ? v.trip : ""));
+  const currency = v.currency === "USD" || v.currency === tripCurrency ? v.currency : null;
   if (!currency) return jsonRes({ error: "trip-currency" }, 400);
   if (v.amount === null || v.amount === 0 || v.amount === "0") {
     await env.BX_PREFS.delete(key);
     return jsonRes({ ok: true, free: null });
   }
-  const amount = tripPositive(v.amount, currency === "COP" ? 100000000 : 100000);
+  const amount = tripPositive(v.amount, currency === "USD" ? 100000 : 100000000);
   if (amount == null) return jsonRes({ error: "bad-amount" }, 400);
-  const value = { amount: currency === "COP" ? Math.round(amount) : tripRound2(amount), currency, set_at: isoNow() };
+  const value = { amount: tripRoundLocal(amount, currency), currency, set_at: isoNow() };
   await env.BX_PREFS.put(key, JSON.stringify(value));
   return jsonRes({ ok: true, free: value });
 }
@@ -965,15 +1006,16 @@ async function postTripReconcile(req, env) {
   const counted = typeof v.counted === "number" ? v.counted : Number(v.counted);
   if (!Number.isFinite(counted) || counted < 0 || counted > 100000000) return jsonRes({ error: "bad-amount" }, 400);
   const test = v.test === true;
-  const w = (await tripWallets(env, test)).cash;
-  const diff = Math.round(w.cop_left - counted);
-  if (Math.abs(diff) < 1) return jsonRes({ ok: true, adjusted: false, expected: w.cop_left, counted });
-  const r = await tripRateFor(env, "cash", tripPositive(v.rate, 100000), test);
+  const cur = tripCur(trip);
+  const w = (await tripWallets(env, test, cur)).cash;
+  const diff = tripRoundLocal(w.cop_left - counted, cur);
+  if (Math.abs(diff) < (tripWhole(cur) ? 1 : 0.01)) return jsonRes({ ok: true, adjusted: false, expected: w.cop_left, counted });
+  const r = await tripRateFor(env, "cash", tripPositive(v.rate, 100000), test, cur);
   if (!r.rate) return jsonRes({ error: "trip-rate" }, 400);
   const usd = tripRound2(diff / r.rate);
   const now = isoNow();
   await dbBatch(db, [tripRow({ id: txnId, account: TRIP_CASH_ACCOUNT, date: isoDate(v.date) || todayET(), now, usd, name: TRIP_ADJUST, merchant: TRIP_ADJUST,
-    category: trip.category, note: "Counted " + Math.round(counted) + " pesos, expected " + w.cop_left, orig: diff, currency: "COP", rate: r.rate, tripCat: TRIP_ADJUST, test })]);
+    category: trip.category, note: "Counted " + tripRoundLocal(counted, cur) + " " + (cur === "COP" ? "pesos" : cur) + ", expected " + w.cop_left, orig: diff, currency: cur, rate: r.rate, tripCat: TRIP_ADJUST, test })]);
   if (await tripCashFundingReady(db)) await tripMatchPoolReprice(db, { trip: trip.category, test });
   return jsonRes({ ok: true, adjusted: true, expected: w.cop_left, counted, diff, entry: await tripExisting(db, txnId) });
 }
@@ -986,16 +1028,27 @@ async function tripRefreshRates(env) {
   const db = env && env.DB;
   if (!db || !(await tripReady(db))) return { ok: false, error: "trip-not-ready" };
   const day = todayET();
+  // Pesos always (as before), plus each trip's own currency. One feed call has them all.
+  const want = [...new Set(["COP", ...tripList().map((t) => t.currency)])];
   for (const src of TRIP_RATE_SOURCES) {
     try {
       const res = await fetch(src.url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined });
       if (!res.ok) continue;
-      const rate = Number(src.pick(await res.json()));
-      if (!Number.isFinite(rate) || rate < 100 || rate > 100000) continue;
-      await dbRun(db, `INSERT INTO fx_rates (day, base, quote, rate, source, fetched_at) VALUES (?, 'USD', 'COP', ?, ?, ?)
-        ON CONFLICT(day, base, quote) DO UPDATE SET rate = excluded.rate, source = excluded.source, fetched_at = excluded.fetched_at`,
-      [day, Math.round(rate * 100) / 100, src.name, isoNow()]);
-      return { ok: true, day, rate: Math.round(rate * 100) / 100, source: src.name };
+      const j = await res.json();
+      const got = {};
+      for (const cur of want) {
+        const rate = Number(src.pick(j, cur));
+        // Pesos keep their old sanity range; other currencies only need a believable rate.
+        const ok = cur === "COP" ? rate >= 100 && rate <= 100000 : rate >= 0.01 && rate <= 100000;
+        if (Number.isFinite(rate) && ok) got[cur] = tripRateRound(rate);
+      }
+      if (got.COP == null) continue;
+      for (const cur of Object.keys(got)) {
+        await dbRun(db, `INSERT INTO fx_rates (day, base, quote, rate, source, fetched_at) VALUES (?, 'USD', ?, ?, ?, ?)
+          ON CONFLICT(day, base, quote) DO UPDATE SET rate = excluded.rate, source = excluded.source, fetched_at = excluded.fetched_at`,
+        [day, cur, got[cur], src.name, isoNow()]);
+      }
+      return { ok: true, day, rate: got.COP, rates: got, source: src.name };
     } catch (e) {}
   }
   return { ok: false, error: "trip-rates-unavailable" };
@@ -1005,7 +1058,7 @@ async function postTripRatesRefresh(req, env) {
   const got = await tripBody(req, env);
   if (got.res) return got.res;
   const r = await tripRefreshRates(env);
-  return jsonRes({ ...r, market: await tripMarket(env.DB) }, r.ok ? 200 : 502);
+  return jsonRes({ ...r, market: await tripMarket(env.DB, tripCur(tripPick(typeof got.v.trip === "string" ? got.v.trip : ""))) }, r.ok ? 200 : 502);
 }
 
 // ---------------------------------------------------------------------------
@@ -1090,12 +1143,13 @@ async function tripParseImport(env, v, test) {
   const known = await loadCategories(env.DB, []);
   const includeCards = v.include_cards === true;
   const wallet = v.wallet === "free" ? "free" : "cash";
+  const cur = tripCur(tripPick(typeof v.trip === "string" ? v.trip : ""));
   const seen = new Map();
   const out = [];
   for (let i = 1; i < rows.length && i <= 2000; i++) {
     const r = rows[i];
     const type = get(r, "type");
-    const local = (get(r, "localCurrency") || "COP").toUpperCase();
+    const local = (get(r, "localCurrency") || cur).toUpperCase();
     const home = (get(r, "homeCurrency") || "").toUpperCase();
     const amount = Math.abs(tripCsvNumber(get(r, "amount")) || 0);
     const inHome = Math.abs(tripCsvNumber(get(r, "amountInHomeCurrency")) || 0);
@@ -1116,16 +1170,16 @@ async function tripParseImport(env, v, test) {
     if (!includeCards && /card|credit|debit|tarjeta|karte/i.test(pay)) { out.push({ ...base, id, status: "skip", reason: "card payment (your bank already has it)" }); continue; }
     let usd = null, orig = amount, currency = local, rate = null;
     if (local === "USD") { usd = tripRound2(amount); rate = 1; currency = "USD"; }
-    else if (local === "COP") {
-      if (home === "USD" && inHome > 0) { usd = tripRound2(inHome); rate = Math.round((amount / inHome) * 100) / 100; }
+    else if (local === cur) {
+      if (home === "USD" && inHome > 0) { usd = tripRound2(inHome); rate = tripRateRound(amount / inHome); }
       else {
-        const rr = await tripRateFor(env, wallet, null, test);
+        const rr = await tripRateFor(env, wallet, null, test, cur);
         if (rr.rate) { rate = rr.rate; usd = tripRound2(amount / rr.rate); }
       }
-    } else if (home === "USD" && inHome > 0) { usd = tripRound2(inHome); rate = Math.round((amount / inHome) * 100) / 100; }
+    } else if (home === "USD" && inHome > 0) { usd = tripRound2(inHome); rate = tripRateRound(amount / inHome); }
     if (!usd || usd <= 0) { out.push({ ...base, id, status: "skip", reason: "no dollar amount or rate" }); continue; }
-    if (wallet === "cash" && currency !== "COP") { out.push({ ...base, id, status: "skip", reason: "Cash (trip) is pesos only; import as Free cash" }); continue; }
-    out.push({ ...base, id, status: "new", usd, orig: currency === "COP" ? Math.round(orig) : tripRound2(orig), rate, currency });
+    if (wallet === "cash" && currency !== cur) { out.push({ ...base, id, status: "skip", reason: "Cash (trip) is " + (cur === "COP" ? "pesos" : cur) + " only; import as Free cash" }); continue; }
+    out.push({ ...base, id, status: "new", usd, orig: tripWhole(currency) ? Math.round(orig) : tripRound2(orig), rate, currency });
   }
   for (let i = 0; i < out.length; i += 80) {
     const ids = out.slice(i, i + 80).filter((x) => x.status === "new").map((x) => "trip:" + x.id);
@@ -1324,11 +1378,11 @@ async function postTripEdit(req, env) {
     sets.push("trip_days = ?"); binds.push(days > 1 ? days : null);
   }
   if (has("amount")) {
-    const cur = row.orig_currency === "COP" ? "COP" : "USD";
-    const amount = tripPositive(v.amount, cur === "COP" ? 100000000 : 100000);
-    const rate = cur === "COP" ? Number(row.fx_rate) : 1;
-    if (amount == null || !(rate >= 1 || cur === "USD")) return jsonRes({ error: "bad-amount" }, 400);
-    const orig = cur === "COP" ? Math.round(amount) : tripRound2(amount);
+    const cur = row.orig_currency && row.orig_currency !== "USD" ? row.orig_currency : "USD";
+    const amount = tripPositive(v.amount, cur === "USD" ? 100000 : 100000000);
+    const rate = cur === "USD" ? 1 : Number(row.fx_rate);
+    if (amount == null || !(rate >= (cur === "COP" ? 1 : 0.0001))) return jsonRes({ error: "bad-amount" }, 400);
+    const orig = tripRoundLocal(amount, cur);
     const usd = tripRound2(orig / rate);
     if (!(usd > 0)) return jsonRes({ error: "bad-amount" }, 400);
     sets.push("orig_amount = ?", "amount = ?"); binds.push(orig, usd);

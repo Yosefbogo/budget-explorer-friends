@@ -224,6 +224,9 @@ export default function TransactionsPage() {
   const [ready, setReady] = useState(false);
   const [canReorder, setCanReorder] = useState(false);
   const [orderStatus, setOrderStatus] = useState("");
+  // The drag tip shows until it is dismissed or a row is reordered once (remembered on this device).
+  const [dragTipSeen, setDragTipSeen] = useState(() => { try { return localStorage.getItem("bx-drag-tip-seen") === "1"; } catch (e) { return false; } });
+  const hideDragTip = () => { setDragTipSeen(true); try { localStorage.setItem("bx-drag-tip-seen", "1"); } catch (e) {} };
   const [savingOrder, setSavingOrder] = useState(false);
   const orderLock = useRef(false);
   const [err, setErr] = useState("");
@@ -391,6 +394,7 @@ export default function TransactionsPage() {
       await api("/api/books/transactions/reorder", { ...move, sort });
       if (mine !== requestId.current) return;
       setOrderStatus("Order saved.");
+      hideDragTip();
     } catch (e) {
       if (mine === requestId.current) {
         const prior = new Map(txns.map((row, index) => [row.transaction_id, index]));
@@ -419,6 +423,8 @@ export default function TransactionsPage() {
   };
   const active = activeCount(filters);
   const sortLabel = sort === "newest" || sort === "oldest" ? "Date" : sort === "largest" || sort === "smallest" ? "Amount" : sort === "merchant" ? "Merchant" : "Category";
+  // What the sort button reads: the order itself, in words.
+  const sortShort = ({ newest: "Newest", oldest: "Oldest", largest: "Largest", smallest: "Smallest", merchant: "Merchant", category: "Category" } as Record<string, string>)[sort] || sortLabel;
   const sortDirLabel = { newest: "Newest first", oldest: "Oldest first", largest: "Largest first", smallest: "Smallest first", merchant: "Merchant A to Z", category: "Category A to Z" }[sort] || "";
   const flip: Record<string, string> = { newest: "oldest", oldest: "newest", largest: "smallest", smallest: "largest", merchant: "merchant", category: "category" };
 
@@ -549,11 +555,11 @@ export default function TransactionsPage() {
           </>}
         </div>
         <div style={{ display: "flex", alignItems: "center", flex: "0 0 auto" }}>
-          <span style={{ fontSize: 13, color: "var(--text2)", marginRight: 2 }} aria-live="polite">{loading ? "…" : facets.total}</span>
+          <span style={{ fontSize: 13, color: "var(--text2)", marginRight: 4, whiteSpace: "nowrap" }} aria-live="polite">{loading ? "…" : facets.total === 1 ? "1 transaction" : facets.total + " transactions"}</span>
         <div style={{ position: "relative", display: "inline-flex", alignItems: "center", flex: "0 0 auto" }}>
           <button type="button" aria-haspopup="menu" aria-expanded={sortOpen} aria-label={"Sort by " + sortLabel} onClick={() => setSortOpen(!sortOpen)}
             style={{ border: 0, background: "transparent", color: "var(--text)", font: "600 13px var(--font)", padding: "0 6px", minHeight: TAP, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>
-            {sortLabel} <span style={{ fontSize: 10, opacity: 0.7 }}>▾</span>
+            {sortShort} <span style={{ fontSize: 10, opacity: 0.7 }}>▾</span>
           </button>
           {sort !== "merchant" && sort !== "category" ? (
             <button type="button" aria-label={sortDirLabel + ". Reverse order"} onClick={() => changeSort(flip[sort])}
@@ -655,8 +661,11 @@ export default function TransactionsPage() {
       {actions.dismissedId && <button type="button" style={linkBtn} disabled={actions.busy} onClick={actions.undo}>Undo dismissal</button>}
       {ready && !loading && !visibleTxns.length ? <Empty text={filters.transactionId ? "This transaction is no longer available. See all transactions for its latest version." : attention ? "Nothing needs attention." : "No transactions match."} /> : null}
 
-      {canReorder && dateSort && visibleTxns.some((tx, i) => tx.date && tx.date === visibleTxns[i + 1]?.date) ? (
-        <p role="status" style={{ ...rowMeta, margin: 0 }}>{savingOrder ? "Saving order…" : orderStatus || "Press and hold a row, then drag it within its day."}</p>
+      {canReorder && dateSort && (savingOrder || orderStatus || !dragTipSeen) && visibleTxns.some((tx, i) => tx.date && tx.date === visibleTxns[i + 1]?.date) ? (
+        <p role="status" style={{ ...rowMeta, margin: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span>{savingOrder ? "Saving order…" : orderStatus || "Tip: press and hold a row, then drag it within its day."}</span>
+          {!savingOrder && !orderStatus ? <button type="button" onClick={hideDragTip} style={{ ...linkBtn, fontSize: 13, minHeight: 32 }}>Got it</button> : null}
+        </p>
       ) : null}
       <div ref={list} style={{ isolation: "isolate", display: "flex", flexDirection: "column", gap: 10 }}>
         {visibleTxns.map((tx, index) => {

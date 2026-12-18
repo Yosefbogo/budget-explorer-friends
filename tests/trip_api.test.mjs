@@ -823,6 +823,59 @@ let spendRow;
     near(g2.json.summary.total_usd, 300 + 252.4), JSON.stringify(g2.json.cash_ledger).slice(0, 300));
 }
 
+// --- Trip currency (Settings -> Trips, pesos when unset). A euro trip keeps cents, uses the euro
+// feed rate, has no temporary 3,500, and its cash pool works the same way. Pesos trips unchanged.
+{
+  const { sqlite, db } = makeDb();
+  sqlite.exec(`INSERT OR IGNORE INTO categories (name, created_at, group_name, sort_order) VALUES ('Paris Trip', '2026-12-01T00:00:00Z', 'Travel', 9)`);
+  const kv = kvStore();
+  await kv.put("site_settings", JSON.stringify({ trips: [
+    { category: "Colombia Trip", from: "2026-12-08", to: "2026-12-20" },
+    { category: "Paris Trip", from: "2026-12-15", to: "2026-12-22", currency: "EUR" },
+  ] }));
+  const env = { ...ACCESS, DB: db, BX_PREFS: kv };
+  const near = (a, b) => Math.abs(a - b) < 0.005;
+  const g0 = await call("/api/books/trip?trip=Paris%20Trip", env);
+  check("currency: a trip says its currency (pesos when unset)", g0.json.trip.currency === "EUR" && g0.json.trips.find((t) => t.category === "Colombia Trip").currency === "COP", JSON.stringify(g0.json.trips));
+  rateFeed[ER_API] = () => new Response(JSON.stringify({ result: "success", rates: { COP: 4000, EUR: 0.9214567 } }), { status: 200 });
+  const r = await post("/api/books/trip/rates/refresh", env, { trip: "Paris Trip" });
+  delete rateFeed[ER_API];
+  check("currency: the feed saves pesos and each trip's currency", r.status === 200 && r.json.rate === 4000 && r.json.rates.EUR === 0.921457 && r.json.market.rate === 0.921457 &&
+    sqlite.prepare("SELECT COUNT(*) n FROM fx_rates").get().n === 2, r.text);
+  // Cash I brought, euros with cents, at the feed rate.
+  const f = await post("/api/books/trip/spend", env, { id: uid(901), trip: "Paris Trip", wallet: "free", amount: 12.5, currency: "EUR", name: "Croissants", category: "Dining Out", date: "2026-12-16" });
+  check("currency: a euro spend keeps its cents and uses the euro rate", f.status === 200 && f.json.entry.amount === 12.5 && f.json.entry.currency === "EUR" && f.json.rate_source === "feed" && near(f.json.entry.usd, 12.5 / 0.921457), f.text);
+  const wrong = await post("/api/books/trip/spend", env, { id: uid(902), trip: "Paris Trip", wallet: "free", amount: 1000, currency: "COP", name: "Wrong", category: "Taxi", date: "2026-12-16" });
+  check("currency: pesos on a euro trip are refused", wrong.status === 400 && wrong.json.error === "trip-currency", wrong.text);
+  const wrong2 = await post("/api/books/trip/spend", env, { id: uid(903), trip: "Colombia Trip", wallet: "free", amount: 10, currency: "EUR", rate: 1, name: "Wrong", category: "Taxi", date: "2026-12-16" });
+  check("currency: euros on a pesos trip are refused", wrong2.status === 400 && wrong2.json.error === "trip-currency", wrong2.text);
+  // Pooled cash before any funding: no temporary rate for euros, so a typed rate is used.
+  await post("/api/books/trip/cash-funding", env, { id: uid(904), trip: "Paris Trip", source: "other", cop: 5, usd: 0, date: "2026-12-15", test: true });
+  sqlite.exec("DELETE FROM fx_rates");
+  const noRate = await post("/api/books/trip/spend", env, { id: uid(905), trip: "Paris Trip", wallet: "cash", pooled: true, amount: 8, currency: "EUR", name: "Metro", category: "Taxi", date: "2026-12-16" });
+  check("currency: no 3,500 for euros; without a rate the spend is refused", noRate.status === 400 && noRate.json.error === "trip-rate", noRate.text);
+  const typed = await post("/api/books/trip/spend", env, { id: uid(906), trip: "Paris Trip", wallet: "cash", pooled: true, amount: 8, currency: "EUR", rate: 0.8, name: "Metro", category: "Taxi", date: "2026-12-16" });
+  check("currency: a pooled euro spend uses the typed rate until funding is priced", typed.status === 200 && typed.json.rate_source === "typed" && near(typed.json.entry.usd, 10), typed.text);
+  // Funding with cents, then the pool prices the cash.
+  const fund = await post("/api/books/trip/cash-funding", env, { id: uid(907), trip: "Paris Trip", source: "exchange", cop: 92.5, usd: 100, date: "2026-12-15" });
+  const fundPeso = await post("/api/books/trip/cash-funding", env, { id: uid(908), trip: "Colombia Trip", source: "exchange", cop: 100.5, usd: 1, date: "2026-12-15" });
+  check("currency: euro funding keeps cents; pesos funding still needs whole pesos", fund.status === 200 && fundPeso.status === 400 && fundPeso.json.error === "bad-amount", fund.text + " " + fundPeso.text);
+  const g = await call("/api/books/trip?trip=Paris%20Trip", env);
+  const L = g.json.cash_ledger;
+  // Spent: 8 cash + 12.50 cash I brought (both are cash in the pool, as with pesos).
+  check("currency: the euro pool rate is euros per dollar and prices the cash row", L && L.currency === "EUR" && L.pool_rate === 0.925 && L.received_cop === 92.5 && L.spent_cop === 20.5 &&
+    near(sqlite.prepare("SELECT amount FROM transactions WHERE transaction_id = ?").get("trip:" + uid(906)).amount, 8 / 0.925), JSON.stringify(L).slice(0, 300));
+  check("currency: subtotals + euros left = the headline", near(g.json.summary.by_category.reduce((n, c) => n + c.usd, 0) + g.json.summary.pesos_left.usd, g.json.summary.total_usd), JSON.stringify(g.json.summary).slice(0, 300));
+  // Settings: a currency is saved only when it is not pesos; an unknown one is refused.
+  const cur = (await call("/api/books/settings", env)).json;
+  const settings = cur.settings || cur;
+  const saved = await post("/api/books/settings", env, { settings: { ...settings, trips: [{ category: "Colombia Trip", from: "2026-12-08", to: "2026-12-20", currency: "COP" }, { category: "Paris Trip", from: "2026-12-15", to: "2026-12-22", currency: "eur" }] } });
+  const stored = JSON.parse(await kv.get("site_settings")).trips;
+  check("currency: Settings stores pesos trips exactly as before and other currencies by code", saved.status === 200 && JSON.stringify(stored) === JSON.stringify([{ category: "Colombia Trip", from: "2026-12-08", to: "2026-12-20" }, { category: "Paris Trip", from: "2026-12-15", to: "2026-12-22", currency: "EUR" }]), saved.text.slice(0, 200) + " " + JSON.stringify(stored));
+  const bad = await post("/api/books/settings", env, { settings: { ...settings, trips: [{ category: "Paris Trip", from: "2026-12-15", to: "2026-12-22", currency: "XYZ" }] } });
+  check("currency: an unknown currency is refused", bad.status === 400, bad.text.slice(0, 200));
+}
+
 if (failures.length) {
   console.error("\n" + failures.length + " failed:", failures.join(", "));
   process.exit(1);

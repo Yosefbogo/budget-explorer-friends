@@ -6,6 +6,7 @@ import { applySiteSettings, rememberSiteSettings, SiteSettings } from "./config"
 import { accountDisplayName, prettyDate } from "./format";
 import { Account, Banner, Cat, Icon, Loading, PageHeader, btn, field, linkBtn, muted, pageStyle, primary } from "./ui";
 import { CategoryField } from "./TransactionRow";
+import { TRIP_LOCAL_CURRENCIES, currencyName } from "./trip_currency";
 import NetWorthPage from "./NetWorthPage";
 import BanksPage from "./BanksPage";
 
@@ -371,6 +372,12 @@ export default function SettingsPage() {
                   <input aria-label="Trip end" type="date" value={t.to} onChange={(e) => set({ to: e.target.value })} style={{ ...field, flex: 1, minWidth: 130 }} />
                   <button type="button" style={linkBtn} onClick={() => patch({ trips: s.trips.filter((_, j) => j !== i) })}>Remove</button>
                 </div>
+                <label style={row}>
+                  <span style={muted}>Local currency</span>
+                  <select aria-label="Trip currency" value={t.currency || "COP"} onChange={(e) => set({ currency: e.target.value === "COP" ? undefined : e.target.value })} style={{ ...field, flex: 1, minWidth: 160 }}>
+                    {TRIP_LOCAL_CURRENCIES.map((c) => <option key={c} value={c}>{currencyName(c)}</option>)}
+                  </select>
+                </label>
               </div>
             );
           })}

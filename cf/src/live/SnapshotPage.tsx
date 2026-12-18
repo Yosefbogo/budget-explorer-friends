@@ -1,6 +1,6 @@
-// Snapshot: the landing page. Anything unusual since your last visit, the latest
-// charges budget-bot stored, and the month so far. Ported from the old dashboard's
-// Snapshot tab; the alert rules are the same, run on D1 data instead of the sheet.
+// Snapshot: the landing page. The month so far first, then anything unusual since your last
+// visit, what needs attention, the latest charges budget-bot stored, and a trip only while one
+// is near. The alert rules are the same as the old dashboard's, run on D1 data.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, apiBase, explain } from "./api";
 import { Item, catSpendThrough, daysBetween, daysInMonth, easternDay, isMonthlySpend, isSpend, median, priorMonths, pstdev, round2, trips, useActivity, afterStart } from "./activity";
@@ -230,8 +230,11 @@ export default function SnapshotPage() {
     return { month, day, spent: round2(spent), income: round2(income), net: round2(income - spent), usual: usual === null ? null : round2(usual) };
   }, [data, today]);
 
-  const header = <PageHeader title="Snapshot" actions={
-    <a href={apiBase() + "/trip"} style={{ ...btn, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Trip Mode</a>
+  // Trip Mode and the Trips panel show only around a trip: from two weeks before it starts
+  // until three days after it ends. Past trips stay on Stats and in Settings -> Trips.
+  const liveTrips = today ? trips().filter((t) => t.from <= addDays(today, 14) && t.to >= addDays(today, -3)) : [];
+  const header = <PageHeader title="Snapshot" actions={liveTrips.length ?
+    <a href={apiBase() + "/trip"} style={{ ...btn, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Trip Mode</a> : undefined
   } />;
   if (loading || !prefs) return <div data-screen="snapshot" style={pageStyle}>{header}<Loading /></div>;
   if (err) return <div data-screen="snapshot" style={pageStyle}>{header}<Banner text={err} /></div>;
@@ -286,28 +289,7 @@ export default function SnapshotPage() {
       <ActionNotices actions={actions} />
       {actions.dismissedId && <button type="button" style={linkBtn} disabled={actions.busy} onClick={actions.undo}>Undo dismissal</button>}
 
-      {/* 1. Latest activity (Logged today) */}
-      <section aria-label={latestTitle} style={panel}>
-        {panelHead(latestTitle + (recentRows.length ? " · " + recentRows.length : ""), <a href={apiBase() + "/transactions"} style={{ textDecoration: "none", color: "var(--accent)", fontSize: 14, fontWeight: 600 }}>All ›</a>)}
-        <div>{recentRows.length ? recentRows.map((it, index) => {
-          const prev = recentRows[index - 1];
-          const next = recentRows[index + 1];
-          const newDay = !prev || prev.d !== it.d;
-          const lastOfDay = !next || next.d !== it.d;
-          const daily = dayTotals.get(it.d) || 0;
-          return (
-            <div key={it.id}>
-              {newDay ? <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, color: "var(--text2)", padding: "8px 2px 2px", fontSize: 12, fontWeight: 650, letterSpacing: ".02em", borderTop: index === 0 ? 0 : "1px solid var(--hairline)", marginTop: index === 0 ? 0 : 4 }}>
-                <span>{new Date(it.d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>
-                <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{daily > 0 ? "−" : daily < 0 ? "+" : ""}{usd(Math.abs(daily))}</span>
-              </div> : null}
-              {row(it, lastOfDay)}
-            </div>
-          );
-        }) : <Empty text={latest.rows.length ? "No other recent transactions." : "Nothing synced yet."} />}</div>
-      </section>
-
-      {/* 2. The month so far */}
+      {/* 1. The month so far */}
       {mtd ? (
         <section aria-label="This month so far" style={{ borderRadius: 20, padding: "16px 16px 14px", background: "linear-gradient(160deg, var(--accent-subtle), var(--bg) 85%)", border: "1px solid var(--hairline)" }}>
           <div style={{ fontSize: 13, color: "var(--text2)" }}>{weekday}</div>
@@ -337,21 +319,8 @@ export default function SnapshotPage() {
         </section>
       ) : null}
 
-      {/* 3. Trips */}
-      {trips().length ? (
-        <section aria-label="Trips" style={panel}>
-          {panelHead("Trips", <span style={{ fontSize: 12, color: "var(--text2)" }}>Not in monthly spending</span>)}
-          <TripsList items={data ? data.items : []} />
-        </section>
-      ) : null}
-
-      {/* 4. Anything unusual */}
-      {flags.length === 0 ? (
-        <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 14, background: "var(--surface)", fontSize: 14 }}>
-          <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 11, background: "var(--success)", color: "var(--bg)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, flex: "0 0 auto" }}>✓</span>
-          <span>Nothing unusual since {sincePhrase}.</span>
-        </div>
-      ) : (
+      {/* 2. Anything unusual (only when there is something) */}
+      {flags.length ? (
         <section aria-label="Things to look at" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div role="status" style={{ fontSize: 13, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--danger)", padding: "0 2px" }}>{flags.length === 1 ? "1 thing to look at" : flags.length + " things to look at"}</div>
           {flags.map((f) => (
@@ -365,9 +334,9 @@ export default function SnapshotPage() {
             </div>
           ))}
         </section>
-      )}
+      ) : null}
 
-      {/* 5. Needs attention */}
+      {/* 3. Needs attention */}
       {queue && (attentionCount > 0 || queueRows.length > 0) ? (
         <section aria-label="Needs attention" style={panel}>
           {panelHead("Needs attention", <a href={apiBase() + "/transactions?attention=1"} style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none", color: "var(--accent)", fontSize: 14, fontWeight: 600 }}>
@@ -390,6 +359,42 @@ export default function SnapshotPage() {
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 14, background: "var(--surface)", fontSize: 14 }}>
           <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 11, background: "var(--success)", color: "var(--bg)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, flex: "0 0 auto" }}>✓</span>
           <span>Everything is filed.</span>
+        </div>
+      ) : null}
+
+      {/* 4. Latest activity (Logged today) */}
+      <section aria-label={latestTitle} style={panel}>
+        {panelHead(latestTitle + (recentRows.length ? " · " + recentRows.length : ""), <a href={apiBase() + "/transactions"} style={{ textDecoration: "none", color: "var(--accent)", fontSize: 14, fontWeight: 600 }}>All ›</a>)}
+        <div>{recentRows.length ? recentRows.map((it, index) => {
+          const prev = recentRows[index - 1];
+          const next = recentRows[index + 1];
+          const newDay = !prev || prev.d !== it.d;
+          const lastOfDay = !next || next.d !== it.d;
+          const daily = dayTotals.get(it.d) || 0;
+          return (
+            <div key={it.id}>
+              {newDay ? <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, color: "var(--text2)", padding: "8px 2px 2px", fontSize: 12, fontWeight: 650, letterSpacing: ".02em", borderTop: index === 0 ? 0 : "1px solid var(--hairline)", marginTop: index === 0 ? 0 : 4 }}>
+                <span>{new Date(it.d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>
+                <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{daily > 0 ? "−" : daily < 0 ? "+" : ""}{usd(Math.abs(daily))}</span>
+              </div> : null}
+              {row(it, lastOfDay)}
+            </div>
+          );
+        }) : <Empty text={latest.rows.length ? "No other recent transactions." : "Nothing synced yet."} />}</div>
+      </section>
+
+      {/* 5. Trips: only one that is on now, just ahead, or just ended */}
+      {liveTrips.length ? (
+        <section aria-label="Trips" style={panel}>
+          {panelHead("Trips", <span style={{ fontSize: 12, color: "var(--text2)" }}>Not in monthly spending</span>)}
+          <TripsList items={data ? data.items : []} only={liveTrips.map((t) => t.category)} />
+        </section>
+      ) : null}
+
+      {flags.length === 0 ? (
+        <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 14, background: "var(--surface)", fontSize: 14 }}>
+          <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 11, background: "var(--success)", color: "var(--bg)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, flex: "0 0 auto" }}>✓</span>
+          <span>Nothing unusual since {sincePhrase}.</span>
         </div>
       ) : null}
 

@@ -455,7 +455,8 @@ export default {
   },
   // Cron trigger (owner approved 2026-12-07): the daily dollar-to-peso rate for Trip Mode.
   async scheduled(event, env, ctx) {
-    const job = tripRefreshRates(env).catch((e) => { try { console.log("trip rates failed", String((e && e.message) || e)); } catch (x) {} });
+    // Settings first, so each trip's own currency is fetched too (pesos always are).
+    const job = (async () => { try { await loadSiteSettings(env); } catch (e) {} return tripRefreshRates(env); })().catch((e) => { try { console.log("trip rates failed", String((e && e.message) || e)); } catch (x) {} });
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
     else await job;
   },

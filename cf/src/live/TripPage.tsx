@@ -30,15 +30,20 @@ import {
 import { BottomSheet, CategoryPickerSheet } from "./TransactionRow";
 import { calcDisplay, calcPress, calcValue, hasMath } from "./trip_calc";
 import { CardCandidate, CardCandidatesSheet, SubcatSheet, TripEdit, TripEditSheet, TripFundingBank, TripMatchOption, TripRefund, TripRow, UNSORTED, isSpending } from "./TripParts";
+import { LOC, LocalWord, fmtLocal, fmtRate, isWhole, localWord, roundLocal, setLocalCurrency, tripCurrencyOf } from "./trip_currency";
 import { DayStrip, FilterPill, PickOption, PickSheet, PlainIcon, TabSwitch, TripStatsTab } from "./TripStats";
 import { StatDay, biggest, dayAverage, daySeries, groupBy } from "./trip_stats";
 
 type Wallet = "cash" | "free" | "card";
 type CardAccount = { account_id: string; name: string; mask: string; institution: string; type: string };
 type CashSource = "exchange" | "atm" | "other";
-const CASH_SOURCE_LABELS: Record<CashSource, string> = { exchange: "Currency exchange", atm: "ATM withdrawal", other: "Other pesos received" };
-type Currency = "COP" | "USD";
-type Trip = { category: string; from: string; to: string };
+const CASH_SOURCES: CashSource[] = ["exchange", "atm", "other"];
+function cashSourceLabel(s: CashSource | string): string {
+  return s === "exchange" ? "Currency exchange" : s === "atm" ? "ATM withdrawal" : "Other " + localWord() + " received";
+}
+// The trip's own currency (LOC(), pesos unless Settings says otherwise) or dollars.
+type Currency = string;
+type Trip = { category: string; from: string; to: string; currency?: string };
 type Dupe = { transaction_id: string; date: string; usd: number; name: string };
 type Entry = {
   id: string; kind: "spend" | "topup" | "card" | "funding"; wallet?: Wallet; date: string | null; usd: number | null; amount: number | null;
@@ -106,10 +111,10 @@ function newId(): string {
   return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + "-" + Math.random().toString(36).slice(2, 12);
 }
 function cop(n: number): string {
-  return "COP " + Math.round(Math.abs(Number(n) || 0)).toLocaleString("en-US");
+  return fmtLocal(n);
 }
 function money(n: number, cur: string): string {
-  return cur === "COP" ? cop(n) : usd(n);
+  return cur === "USD" ? usd(n) : fmtLocal(n, cur);
 }
 function now(): string {
   return new Date().toISOString();
@@ -121,16 +126,16 @@ function retryable(e: any): boolean {
 }
 const ERRORS: Record<string, string> = {
   "trip-unknown": "That trip is not in Settings → Trips.",
-  "trip-rate": "Set the pesos-per-dollar rate first.",
+  "trip-rate": "Set the rate per dollar first.",
   "bad-category": "Pick a category.",
   "bad-amount": "Check the amount.",
-  "trip-currency": "ATM cash is pesos only.",
+  "trip-currency": "ATM cash is in the trip's own currency only.",
   "trip-days": "Days must be 1 to 60.",
   "trip-test-mode": "Test mode never changes bank rows.",
   "trip-not-linked": "That ATM row was not marked from here.",
   "trip-cash-bank": "That bank withdrawal is no longer available to link.",
   "trip-cash-bank-used": "That bank withdrawal already has a cash entry.",
-  "trip-cash-source": "Choose where the pesos came from.",
+  "trip-cash-source": "Choose where the cash came from.",
   "trip-name": "Enter a name up to 120 characters.",
   "trip-entry-missing": "This expense is no longer available to rename.",
   "trip-csv-empty": "That file has no rows.",
@@ -159,7 +164,7 @@ export default function TripPage() {
   const [tripName, setTripName] = useState<string>(prefs.trip || "");
   const [mode, setMode] = useState<"spend" | "topup" | "count">("spend");
   const [wallet, setWallet] = useState<Wallet>(prefs.wallet || "cash");
-  const [currency, setCurrency] = useState<Currency>(prefs.currency || "COP");
+  const [currency, setCurrency] = useState<Currency>(prefs.currency === "USD" ? "USD" : LOC());
   const [expr, setExpr] = useState("");
   const [category, setCategory] = useState("");
   const [pickerFor, setPickerFor] = useState<null | "pick" | "save">(null);
@@ -319,6 +324,8 @@ export default function TripPage() {
   };
 
   const trip = data?.trip || null;
+  // Every formatter and label below uses this trip's currency.
+  setLocalCurrency(tripCurrencyOf(trip));
   const walletRate = data?.wallets?.cash.rate || null;
   const market = data?.market && data.market.rate > 0 ? data.market.rate : null;
   const rateInput = wallet === "free" ? broughtRate : rate;
@@ -327,13 +334,14 @@ export default function TripPage() {
   const pooled = Boolean(data?.cash_ledger);
   // Card: typed in pesos or dollars, in either mode; the bank's dollars replace it when it syncs.
   const byCard = wallet === "card" && Boolean(data?.card_ready);
-  const cur: Currency = byCard ? currency : (pooled || wallet === "cash" ? "COP" : currency);
+  const picked: Currency = currency === "USD" ? "USD" : LOC();
+  const cur: Currency = byCard ? picked : (pooled || wallet === "cash" ? LOC() : picked);
   // Same order as the server: ATM cash uses its ATM rate; otherwise typed, daily feed, ATM.
   const useRate = byCard ? (cur === "USD" ? 1 : (typedRate || market || walletRate))
     : data?.cash_ledger?.reference_rate ?? (cur === "USD" ? 1 : (wallet === "cash" && walletRate ? walletRate : (typedRate || market || walletRate)));
   const calc = calcValue(expr);
   const raw = calc == null ? 0 : calc;
-  const amount = cur === "COP" ? Math.round(raw) : Math.round(raw * 100) / 100;
+  const amount = cur === "USD" ? Math.round(raw * 100) / 100 : roundLocal(raw, cur);
   const usdPreview = useRate ? amount / useRate : null;
 
   const recentNames = useMemo(() => {
@@ -373,7 +381,7 @@ export default function TripPage() {
     if (calc == null) return "Check the math on the keypad.";
     if (!(amount > 0)) return "Type an amount on the keypad.";
     if (!name.trim()) return "Enter a name for this expense.";
-    if (cur === "COP" && !useRate) return "Type the pesos-per-dollar rate below first.";
+    if (cur !== "USD" && !useRate) return "Type the " + localWord() + "-per-dollar rate below first.";
     return "";
   };
 
@@ -396,7 +404,7 @@ export default function TripPage() {
     const id = newId();
     const nt = note.trim();
     const paid: Wallet = byCard ? "card" : pooled ? "free" : (wallet === "card" ? "free" : wallet);
-    const body = { id, trip: trip.category, wallet: paid, pooled: pooled && !byCard, amount, currency: cur, rate: cur === "COP" && typedRate ? typedRate : undefined,
+    const body = { id, trip: trip.category, wallet: paid, pooled: pooled && !byCard, amount, currency: cur, rate: cur !== "USD" && typedRate ? typedRate : undefined,
       card: byCard && cardAcct ? cardAcct : undefined, name: nm, category: cat, note: nt, date, days, test };
     const entry: Entry = { id, kind: "spend", wallet: paid, date, created_at: now(), usd: usdPreview, amount, currency: cur, rate: useRate, name: nm, category: cat, trip: trip.category, note: nt, days, test: test ? 1 : 0 };
     enqueue({ key: id, path: "/api/books/trip/spend", body, at: now(), label: money(amount, cur) + " " + nm, entry });
@@ -409,15 +417,15 @@ export default function TripPage() {
     if (!trip) return;
     const id = newId();
     const at = now();
-    const entry: Entry = { id, kind: "funding", date, created_at: at, usd, amount: cop, currency: "COP", rate: null,
-      name: CASH_SOURCE_LABELS[source], category: "", trip: trip.category, note: "", test: test ? 1 : 0 };
-    enqueue({ key: id, path: "/api/books/trip/cash-funding", body: { id, source, cop, usd, date, bank_id: bankId, trip: trip.category, test }, at, label: "Add pesos", entry });
+    const entry: Entry = { id, kind: "funding", date, created_at: at, usd, amount: cop, currency: LOC(), rate: null,
+      name: cashSourceLabel(source), category: "", trip: trip.category, note: "", test: test ? 1 : 0 };
+    enqueue({ key: id, path: "/api/books/trip/cash-funding", body: { id, source, cop, usd, date, bank_id: bankId, trip: trip.category, test }, at, label: "Add " + localWord(), entry });
     setFundingOpen(false);
   };
 
   // Pesos received: change pesos, dollars (while unlinked), date, or the withdrawal it is linked to.
   const editFunding = (entry: Entry, changes: { cop?: number; usd?: number; date?: string; bank_id?: string | null }) => {
-    enqueue({ key: "funding-edit-" + entry.id + "-" + Date.now(), path: "/api/books/trip/cash-funding/edit", body: { id: entry.id, test: Boolean(entry.test), ...changes }, at: now(), label: "Edit pesos" });
+    enqueue({ key: "funding-edit-" + entry.id + "-" + Date.now(), path: "/api/books/trip/cash-funding/edit", body: { id: entry.id, test: Boolean(entry.test), ...changes }, at: now(), label: "Edit " + localWord() });
     setFundingEdit(null);
   };
   const linkCard = (entry: Entry, bankId: string) => {
@@ -454,7 +462,7 @@ export default function TripPage() {
       if (edit.sub !== undefined) { body.category = edit.sub; e.category = edit.sub; }
       if (edit.date !== undefined) { body.date = edit.date; e.date = edit.date; }
       if (edit.days !== undefined) { body.days = edit.days; e.days = edit.days; }
-      if (edit.amount !== undefined) { body.amount = edit.amount; e.amount = edit.amount; e.usd = e.rate ? edit.amount / (e.currency === "COP" ? e.rate : 1) : e.usd; }
+      if (edit.amount !== undefined) { body.amount = edit.amount; e.amount = edit.amount; e.usd = e.rate ? edit.amount / (e.currency !== "USD" ? e.rate : 1) : e.usd; }
       saveQueue(queueRef.current.map((j) => (j.key === entry.id ? { ...j, body, entry: e } : j)));
       return;
     }
@@ -557,12 +565,12 @@ export default function TripPage() {
     if (ed.sub !== undefined) e.category = ed.sub || "";
     if (ed.date !== undefined) e.date = ed.date;
     if (ed.days !== undefined) e.days = ed.days;
-    if (ed.amount !== undefined) { e.amount = ed.amount; if (e.rate) e.usd = ed.amount / (e.currency === "COP" ? e.rate : 1); }
+    if (ed.amount !== undefined) { e.amount = ed.amount; if (e.rate) e.usd = ed.amount / (e.currency !== "USD" ? e.rate : 1); }
     return e;
   };
   const fundingTransactions: Entry[] = (data?.cash_ledger?.funding || []).map((row) => ({
     id: row.id, kind: "funding", date: row.date, created_at: row.created_at, usd: row.usd_cents / 100, amount: row.cop,
-    currency: "COP", rate: null, name: CASH_SOURCE_LABELS[row.source], category: "", trip: trip?.category || "", note: "", test: test ? 1 : 0,
+    currency: LOC(), rate: null, name: cashSourceLabel(row.source), category: "", trip: trip?.category || "", note: "", test: test ? 1 : 0,
     source: row.source, bank_id: row.bank_id || null, bank: row.bank || null, refunds: row.refunds || [], refund_usd: row.refund_usd || 0, options: row.options || [],
   }));
   const savedExpenses = data?.transactions ?? (data?.recent || []).filter((entry) => entry.trip === trip?.category);
@@ -634,7 +642,7 @@ export default function TripPage() {
   );
   const dashboard = <Dashboard data={data} test={test} onFreeCash={(amount, exchangeRate) => {
     if (exchangeRate != null) changeBroughtRate(String(exchangeRate));
-    enqueue({ key: "free-" + newId(), path: "/api/books/trip/free-cash", body: { amount, currency: "COP", test }, at: now(), label: "Starting pesos" });
+    enqueue({ key: "free-" + newId(), path: "/api/books/trip/free-cash", body: { amount, currency: LOC(), trip: trip?.category, test }, at: now(), label: "Starting " + localWord() });
   }} />;
   const recentSection = (
     <Section title={test ? "Test entries" : "Recent"}>
@@ -726,19 +734,21 @@ export default function TripPage() {
       onCategory={() => setPickerFor("pick")}
       cur={cur}
       canSwitchCurrency={byCard || (!pooled && wallet === "free")}
-      onSwitchCurrency={() => { if (!byCard) { if (pooled) return; if (wallet !== "free") return setMsg("ATM cash is pesos only. Pick Cash I brought to use dollars."); } setMsg(""); setCurrency(currency === "COP" ? "USD" : "COP"); setExpr(""); }}
+      onSwitchCurrency={() => { if (!byCard) { if (pooled) return; if (wallet !== "free") return setMsg("ATM cash is " + localWord() + " only. Pick Cash I brought to use dollars."); } setMsg(""); setCurrency(picked === "USD" ? LOC() : "USD"); setExpr(""); }}
       expr={expr}
       amount={amount}
       usdPreview={pooled && !byCard ? null : usdPreview}
       rate={useRate}
     />
   );
-  const needsRate = byCard ? cur === "COP" && !market : !pooled && cur === "COP" && !(wallet === "cash" && walletRate);
+  // Pooled pesos have a temporary rate; a pooled trip in another currency without a rate yet needs one typed.
+  const needsRate = byCard ? cur !== "USD" && !market
+    : cur !== "USD" && (pooled ? data?.cash_ledger?.reference_rate == null : !(wallet === "cash" && walletRate));
   // Pooled: Cash or Card. Otherwise: ATM cash, Cash I brought, or Card (once the card table exists).
   const paidWith = (style: (on: boolean) => React.CSSProperties) => (!pooled || data?.card_ready) ? (
     <>
-      {pooled ? <button type="button" role="radio" aria-checked={!byCard} style={style(!byCard)} onClick={() => { setWallet("cash"); setCurrency("COP"); }}>Cash</button> : <>
-        <button type="button" role="radio" aria-checked={wallet === "cash"} style={style(wallet === "cash")} onClick={() => { setWallet("cash"); setCurrency("COP"); }}>ATM cash</button>
+      {pooled ? <button type="button" role="radio" aria-checked={!byCard} style={style(!byCard)} onClick={() => { setWallet("cash"); setCurrency(LOC()); }}>Cash</button> : <>
+        <button type="button" role="radio" aria-checked={wallet === "cash"} style={style(wallet === "cash")} onClick={() => { setWallet("cash"); setCurrency(LOC()); }}>ATM cash</button>
         <button type="button" role="radio" aria-checked={wallet === "free"} style={style(wallet === "free")} onClick={() => setWallet("free")}>Cash I brought</button>
       </>}
       {data?.card_ready ? <button type="button" role="radio" aria-checked={byCard} style={style(byCard)} onClick={() => setWallet("card")}>Card</button> : null}
@@ -755,8 +765,8 @@ export default function TripPage() {
   ) : null;
   const rateField = needsRate ? (
     <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <span style={{ ...muted, flex: "0 0 auto" }}>Pesos per $</span>
-      <input style={field} inputMode="decimal" value={rateInput} placeholder={market ? "today " + Math.round(market) : walletRate ? String(walletRate) : "Your exchange rate"}
+      <span style={{ ...muted, flex: "0 0 auto" }}>{LocalWord()} per $</span>
+      <input style={field} inputMode="decimal" value={rateInput} placeholder={market ? "today " + fmtRate(market) : walletRate ? String(walletRate) : "Your exchange rate"}
         onChange={(e) => {
           if (wallet === "free") changeBroughtRate(e.target.value);
           else { setRate(e.target.value); store(RATE_KEY, e.target.value); }
@@ -1177,27 +1187,29 @@ function TripLedgerSummary({ data, test, onAddFunding, children }: { data: TripD
     const cashUsd = ledger.cash_usd ?? summary.cash_usd;
     return (
       <Hero total={total} data={data}
-        extra={<HeroFigure value={signed(ledger.funding.length ? ledger.left_cop : ledger.spent_cop, "COP")}
-          label={(ledger.funding.length ? "pesos left" : "pesos spent") + (pooled ? " (≈" + signed(ledger.left_usd as number, "USD") + ")" : "")} />}
+        extra={<HeroFigure value={signed(ledger.funding.length ? ledger.left_cop : ledger.spent_cop, LOC())}
+          label={localWord() + (ledger.funding.length ? " left" : " spent") + (pooled ? " (≈" + signed(ledger.left_usd as number, "USD") + ")" : "")} />}
         footer={
           <div style={{ display: "grid", gap: 8, borderTop: "1px solid var(--hairline)", paddingTop: 10 }}>
             {short > 0 ? (
               <p role="alert" style={{ ...muted, color: "var(--danger)", fontWeight: 600 }}>
-                Short {cop(short)}: more pesos were spent than added{pooled ? " (≈" + usd(short / poolRate) + " at the cash rate)" : ""}. Add the missing pesos, with what they cost, so the total is complete.
+                Short {cop(short)}: more {localWord()} were spent than added{pooled ? " (≈" + usd(short / poolRate) + " at the cash rate)" : ""}. Add the missing {localWord()}, with what they cost, so the total is complete.
               </p>
             ) : null}
             <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px 14px" }}>
-              <button type="button" style={btn} onClick={onAddFunding}>Add pesos</button>
+              <button type="button" style={btn} onClick={onAddFunding}>Add {localWord()}</button>
               <details style={{ flex: "1 1 220px" }}>
                 <summary style={{ ...muted, cursor: "pointer" }}>How this total adds up</summary>
                 <p style={muted}>Card charges {signed(cardUsd, "USD")}</p>
-                <p style={muted}>Dollars paid for pesos {usd(ledger.funded_usd)} · {cop(ledger.received_cop)} received</p>
+                <p style={muted}>Dollars paid for {localWord()} {usd(ledger.funded_usd)} · {cop(ledger.received_cop)} received</p>
                 {pooled
-                  ? <p style={muted}>Cash rate {poolRate.toLocaleString("en-US", { maximumFractionDigits: 1 })} pesos per $1 (dollars paid ÷ pesos received; free pesos lower it)</p>
-                  : <p style={muted}>No pesos with a dollar cost yet: cash is shown at a temporary {ledger.reference_rate.toLocaleString("en-US")} pesos per $1 and is priced again when you add them.</p>}
+                  ? <p style={muted}>Cash rate {poolRate.toLocaleString("en-US", { maximumFractionDigits: poolRate >= 100 ? 1 : 4 })} {localWord()} per $1 (dollars paid ÷ {localWord()} received; free {localWord()} lower it)</p>
+                  : ledger.reference_rate != null
+                    ? <p style={muted}>No {localWord()} with a dollar cost yet: cash is shown at a temporary {fmtRate(ledger.reference_rate)} {localWord()} per $1 and is priced again when you add them.</p>
+                    : <p style={muted}>No {localWord()} with a dollar cost yet: cash is priced at the rate you type until you add them.</p>}
                 <p style={muted}>Cash spent {cop(ledger.spent_cop)} · {signed(cashUsd, "USD")}</p>
-                {pooled ? <p style={muted}>Pesos left {signed(ledger.left_cop, "COP")} · ≈{signed(ledger.left_usd as number, "USD")}</p> : null}
-                {pooled ? <p style={muted}>Cash spent + pesos left = dollars paid for pesos, so the total is card charges + dollars paid.</p> : null}
+                {pooled ? <p style={muted}>{LocalWord()} left {signed(ledger.left_cop, LOC())} · ≈{signed(ledger.left_usd as number, "USD")}</p> : null}
+                {pooled ? <p style={muted}>Cash spent + {localWord()} left = dollars paid for {localWord()}, so the total is card charges + dollars paid.</p> : null}
                 {ledger.refunds_usd ? <p style={muted}>ATM fee refund −{usd(ledger.refunds_usd)} is taken off (paid {usd(ledger.gross_funded_usd ?? ledger.funded_usd + ledger.refunds_usd)} before it).</p> : null}
               </details>
             </div>
@@ -1212,18 +1224,18 @@ function TripLedgerSummary({ data, test, onAddFunding, children }: { data: TripD
   const atmLeft = wallets.cash.cop_left;
   const broughtLeft = wallets.free.left;
   const broughtCurrency = wallets.free.currency;
-  const cashLeft = broughtLeft != null && broughtCurrency === "COP" ? atmLeft + broughtLeft : null;
+  const cashLeft = broughtLeft != null && broughtCurrency === LOC() ? atmLeft + broughtLeft : null;
   const signedMoney = (amount: number, currency: Currency) => (amount < 0 ? "−" : "") + money(amount, currency);
 
   return (
     <Hero total={spent} data={data}
       extra={<>
-        <HeroFigure value={signedMoney(cashLeft ?? atmLeft, "COP")} label={broughtLeft == null ? "known cash left" : "cash left"} />
+        <HeroFigure value={signedMoney(cashLeft ?? atmLeft, LOC())} label={broughtLeft == null ? "known cash left" : "cash left"} />
         {cashLeft == null && broughtLeft != null && <HeroFigure value={signedMoney(broughtLeft, broughtCurrency)} label="cash I brought left" />}
       </>}
       footer={
         <div style={{ ...muted, display: "flex", gap: "4px 12px", flexWrap: "wrap", borderTop: "1px solid var(--hairline)", paddingTop: 8 }}>
-          <span>ATM cash · {signedMoney(atmLeft, "COP")}</span>
+          <span>ATM cash · {signedMoney(atmLeft, LOC())}</span>
           <span>Cash I brought · {broughtLeft == null ? "Amount unset" : signedMoney(broughtLeft, broughtCurrency)}</span>
         </div>
       }>
@@ -1254,7 +1266,7 @@ function CashFundingSheet(props: {
   }
   const linked = Boolean(bankId);
   const picked = atm.find((row) => row.transaction_id === bankId);
-  const valid = date && Number.isInteger(cop) && cop > 0 && cop <= 100000000 &&
+  const valid = date && cop === roundLocal(cop) && cop > 0 && cop <= 100000000 &&
     (linked && init ? true : Number.isFinite(dollarsPaid) && dollarsPaid >= (source === "other" ? 0 : 0.01) && dollarsPaid <= 100000);
   const changes: { cop?: number; usd?: number; date?: string; bank_id?: string | null } = {};
   if (init) {
@@ -1264,17 +1276,17 @@ function CashFundingSheet(props: {
     else if (!linked && Math.round(dollarsPaid * 100) !== Math.round((init.usd ?? 0) * 100)) changes.usd = dollarsPaid;
   }
   return (
-    <BottomSheet title={init ? "Edit pesos" : "Add pesos"} onClose={props.onClose}>
+    <BottomSheet title={(init ? "Edit " : "Add ") + localWord()} onClose={props.onClose}>
       <form style={{ display: "grid", gap: 10, paddingBottom: 12 }} onSubmit={(event) => {
         event.preventDefault();
         if (!valid) return;
         if (init && props.onEdit) { if (Object.keys(changes).length) props.onEdit(changes); else props.onClose(); return; }
         props.onSave(source, cop, dollarsPaid, date, source === "atm" ? bankId : "");
       }}>
-        {init ? <p style={muted}>{CASH_SOURCE_LABELS[source]}</p> : <label style={{ display: "grid", gap: 4 }}>
-          Where did you get the pesos?
+        {init ? <p style={muted}>{cashSourceLabel(source)}</p> : <label style={{ display: "grid", gap: 4 }}>
+          Where did you get the {localWord()}?
           <select style={field} value={source} onChange={(event) => setSource(event.target.value as CashSource)}>
-            {Object.entries(CASH_SOURCE_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            {CASH_SOURCES.map((key) => <option key={key} value={key}>{cashSourceLabel(key)}</option>)}
           </select>
         </label>}
         {source === "atm" && (atm.length > 0 || init) && <label style={{ display: "grid", gap: 4 }}>{init ? "Bank withdrawal" : "Match a bank withdrawal (optional)"}
@@ -1288,8 +1300,8 @@ function CashFundingSheet(props: {
             {atm.map((row) => <option key={row.transaction_id} value={row.transaction_id}>{prettyDate(row.date)} · {row.name || "Withdrawal"} · {usd(row.usd)}{row.pending ? " · pending" : ""}</option>)}
           </select>
         </label>}
-        <label style={{ display: "grid", gap: 4 }}>Pesos received
-          <input style={field} type="number" inputMode="numeric" value={pesos} onChange={(event) => setPesos(event.target.value)} />
+        <label style={{ display: "grid", gap: 4 }}>{LocalWord()} received
+          <input style={field} type="number" inputMode={isWhole() ? "numeric" : "decimal"} step={isWhole() ? 1 : 0.01} value={pesos} onChange={(event) => setPesos(event.target.value)} />
         </label>
         <label style={{ display: "grid", gap: 4 }}>Dollars paid, including fees
           <input style={field} type="number" inputMode="decimal" step="0.01" value={linked && picked ? String(picked.usd) : dollars} disabled={linked && Boolean(init)}
@@ -1299,7 +1311,7 @@ function CashFundingSheet(props: {
         <label style={{ display: "grid", gap: 4 }}>Date
           <input style={field} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </label>
-        <button type="submit" style={primary} disabled={!valid}>{init ? "Save changes" : "Save pesos"}</button>
+        <button type="submit" style={primary} disabled={!valid}>{init ? "Save changes" : "Save " + localWord()}</button>
         {init && props.onRemove ? <button type="button" style={dangerBtn} onClick={sure ? props.onRemove : () => setSure(true)}>{sure ? "Tap again to remove" : "Remove this cash source"}</button> : null}
       </form>
     </BottomSheet>
@@ -1346,14 +1358,14 @@ function shortDate(d: string): string {
 }
 
 // Top of the add-spend screen: category icon (opens the shared picker) and the amount, large,
-// with the COP/USD chip.
+// with the local currency / USD chip.
 function SpendHeader(props: {
   category: string; onCategory: () => void; cur: Currency; canSwitchCurrency: boolean; onSwitchCurrency: () => void;
   expr: string; amount: number; usdPreview: number | null; rate: number | null;
   showCategory?: boolean; amountRef?: React.Ref<HTMLDivElement>;
 }) {
   const showCat = props.showCategory !== false;
-  const big = props.cur === "COP" ? Math.round(props.amount).toLocaleString("en-US") : props.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const big = props.cur !== "USD" && isWhole(props.cur) ? Math.round(props.amount).toLocaleString("en-US") : props.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const math = hasMath(props.expr);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 0 2px" }}>
@@ -1366,10 +1378,10 @@ function SpendHeader(props: {
         {math ? <div style={{ ...muted, fontVariantNumeric: "tabular-nums" }}>{calcDisplay(props.expr)} =</div> : null}
         <div style={{ fontSize: 40, fontWeight: 700, fontVariantNumeric: "tabular-nums", lineHeight: 1.1, overflowWrap: "anywhere" }}>{big}</div>
         <div style={{ ...muted, fontSize: 13 }}>
-          {props.cur === "USD" ? "dollars" : props.usdPreview != null && props.amount > 0 ? "≈ " + usd(props.usdPreview) + " at " + Math.round(props.rate || 0).toLocaleString("en-US") + " per $" : ""}
+          {props.cur === "USD" ? "dollars" : props.usdPreview != null && props.amount > 0 ? "≈ " + usd(props.usdPreview) + " at " + fmtRate(props.rate || 0) + " per $" : ""}
         </div>
       </div>
-      <button type="button" onClick={props.onSwitchCurrency} aria-label={props.canSwitchCurrency ? "Currency " + props.cur + ". Switch" : "Currency COP"}
+      <button type="button" onClick={props.onSwitchCurrency} aria-label={props.canSwitchCurrency ? "Currency " + props.cur + ". Switch" : "Currency " + props.cur}
         style={{ ...chip(false), minHeight: 40, padding: "0 12px", background: "var(--accent-subtle)", borderColor: "var(--accent-subtle)", fontWeight: 700 }}>
         {props.cur}{props.canSwitchCurrency ? " ⇄" : ""}
       </button>
@@ -1431,7 +1443,7 @@ function tripEntryTitle(e: Entry): string {
 }
 
 function tripEntryLabel(e: Entry, pooled?: boolean): string {
-  if (e.kind === "funding") return e.bank ? "Pesos received · " + (e.bank.pending ? "withdrawal pending" : "linked") : "Pesos received";
+  if (e.kind === "funding") return e.bank ? LocalWord() + " received · " + (e.bank.pending ? "withdrawal pending" : "linked") : LocalWord() + " received";
   if (e.kind === "card") return e.pending ? "Card · pending" : "Card";
   if (e.kind === "topup") return "ATM cash";
   if (e.wallet === "card") return [e.category, "Card · waiting for bank"].filter(Boolean).join(" · ");
@@ -1493,7 +1505,7 @@ function RecentRow(props: { e: Entry; waiting: boolean; hideDate?: boolean; pool
 // The page's own calculator keypad. Long-press backspace clears.
 function Keypad(props: { onPress: (k: string) => void; currency: Currency; fill?: boolean }) {
   const bottom = [".", "0", "back", "+"];
-  if (props.currency === "COP") bottom.splice(2, 0, "000");
+  if (props.currency !== "USD" && isWhole(props.currency)) bottom.splice(2, 0, "000");
   const rows = [["1", "2", "3", "÷"], ["4", "5", "6", "×"], ["7", "8", "9", "−"], bottom];
   const label: Record<string, string> = {
     "000": "Append three zeros", back: "Backspace", "÷": "Divide", "×": "Multiply", "−": "Minus", "+": "Plus",
@@ -1526,19 +1538,19 @@ function TopUp(props: { data: TripData | null; test: boolean; onSave: (job: Job)
   const [link, setLink] = useState<Atm | null>(null);
   const [err, setErr] = useState("");
   const atm = props.data?.atm || [];
-  const c = Number(copIn.replace(/[^\d]/g, "")), u = Number(usdOut.replace(/[^\d.]/g, ""));
+  const c = roundLocal(Number(copIn.replace(isWhole() ? /[^\d]/g : /[^\d.]/g, ""))), u = Number(usdOut.replace(/[^\d.]/g, ""));
   const save = () => {
-    if (!(c > 0) || !(u > 0)) return setErr("Type the pesos you got and the dollars the bank took.");
+    if (!(c > 0) || !(u > 0)) return setErr("Type the " + localWord() + " you got and the dollars the bank took.");
     const id = newId();
     const date = link ? link.date : todayISO();
     if (link && !link.is_transfer && !props.test) props.enqueue({ key: "link-" + id, path: "/api/books/trip/link-atm", body: { transaction_id: link.transaction_id }, at: now(), label: "Mark ATM withdrawal as Transfer" });
-    const entry: Entry = { id, kind: "topup", wallet: "cash", date, usd: -u, amount: -c, currency: "COP", rate: c / u, category: "", trip: "", note: link ? link.name : "", test: props.test ? 1 : 0 };
-    props.onSave({ key: id, path: "/api/books/trip/topup", body: { id, cop: c, usd: u, date, note: link ? "ATM: " + link.name : "", test: props.test }, at: now(), label: cop(c) + " ATM cash", entry });
+    const entry: Entry = { id, kind: "topup", wallet: "cash", date, usd: -u, amount: -c, currency: LOC(), rate: c / u, category: "", trip: "", note: link ? link.name : "", test: props.test ? 1 : 0 };
+    props.onSave({ key: id, path: "/api/books/trip/topup", body: { id, cop: c, usd: u, date, note: link ? "ATM: " + link.name : "", trip: props.data?.trip?.category, test: props.test }, at: now(), label: cop(c) + " ATM cash", entry });
     setCopIn(""); setUsdOut(""); setLink(null); setErr("");
   };
   const unlink = (a: Atm) => props.enqueue({ key: "unlink-" + newId(), path: "/api/books/trip/unlink-atm", body: { transaction_id: a.transaction_id }, at: now(), label: "Undo ATM Transfer" });
   return (
-    <Section title="ATM cash in" hint={props.test ? "Test mode: the pesos go into the test wallet, and your bank's ATM row is not changed." : "The pesos go into ATM cash. The bank's ATM charge should be a Transfer, not spending: pick it below and it is marked for you. Undo puts its category back."}>
+    <Section title="ATM cash in" hint={props.test ? "Test mode: the " + localWord() + " go into the test wallet, and your bank's ATM row is not changed." : "The " + localWord() + " go into ATM cash. The bank's ATM charge should be a Transfer, not spending: pick it below and it is marked for you. Undo puts its category back."}>
       {atm.length ? (
         <div>
           {atm.map((a) => (
@@ -1555,14 +1567,14 @@ function TopUp(props: { data: TripData | null; test: boolean; onSave: (job: Job)
         </div>
       ) : <p style={muted}>No ATM withdrawal from your bank yet. You can still type it in; mark the bank row later from here.</p>}
       <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <span style={statLabel}>Pesos received</span>
+        <span style={statLabel}>{LocalWord()} received</span>
         <input style={field} inputMode="numeric" value={copIn} placeholder="e.g. 600000" onChange={(e) => setCopIn(e.target.value)} />
       </label>
       <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={statLabel}>Dollars out of the bank (with fees)</span>
         <input style={field} inputMode="decimal" value={usdOut} placeholder="e.g. 152.40" onChange={(e) => setUsdOut(e.target.value)} />
       </label>
-      {c > 0 && u > 0 ? <p style={muted}>Rate {Math.round(c / u).toLocaleString("en-US")} pesos per $</p> : null}
+      {c > 0 && u > 0 ? <p style={muted}>Rate {fmtRate(c / u)} {localWord()} per $</p> : null}
       <Banner text={err} />
       <button type="button" style={{ ...primary, minHeight: 52 }} onClick={save}>Save ATM cash</button>
     </Section>
@@ -1573,8 +1585,8 @@ function CountCash(props: { data: TripData | null; test: boolean; trip: Trip | n
   const [counted, setCounted] = useState("");
   const w = props.data?.wallets;
   if (!w || !props.trip) return <Section title="Count cash"><p style={muted}>Add a trip and some ATM cash first.</p></Section>;
-  const n = counted.trim() === "" ? null : Number(counted.replace(/[^\d]/g, ""));
-  const diff = n == null ? 0 : w.cash.cop_left - n;
+  const n = counted.trim() === "" ? null : roundLocal(Number(counted.replace(isWhole() ? /[^\d]/g : /[^\d.]/g, "")));
+  const diff = n == null ? 0 : roundLocal(w.cash.cop_left - n);
   const save = () => {
     if (n == null) return;
     const id = newId();
@@ -1582,9 +1594,9 @@ function CountCash(props: { data: TripData | null; test: boolean; trip: Trip | n
     setCounted("");
   };
   return (
-    <Section title="Count ATM cash" hint="Count only the pesos from ATM withdrawals. A difference is saved as a cash count adjustment.">
+    <Section title="Count ATM cash" hint={"Count only the " + localWord() + " from ATM withdrawals. A difference is saved as a cash count adjustment."}>
       <p style={muted}>The app expects {cop(w.cash.cop_left)}.</p>
-      <input style={{ ...field, fontSize: 18, minHeight: 52 }} inputMode="numeric" value={counted} placeholder="Pesos I have now" aria-label="Pesos I have now" onChange={(e) => setCounted(e.target.value)} />
+      <input style={{ ...field, fontSize: 18, minHeight: 52 }} inputMode={isWhole() ? "numeric" : "decimal"} value={counted} placeholder={LocalWord() + " I have now"} aria-label={LocalWord() + " I have now"} onChange={(e) => setCounted(e.target.value)} />
       {n != null ? <p style={muted}>{diff === 0 ? "Matches." : diff > 0 ? cop(diff) + " not typed in: saved as spending." : cop(-diff) + " more than expected: saved as a refund."}</p> : null}
       <button type="button" style={{ ...primary, minHeight: 52 }} disabled={n == null} onClick={save}>Save count</button>
     </Section>
@@ -1594,10 +1606,10 @@ function CountCash(props: { data: TripData | null; test: boolean; trip: Trip | n
 function Dashboard(props: { data: TripData | null; test: boolean; onFreeCash: (amount: number, exchangeRate: number | null) => void }) {
   const [freeIn, setFreeIn] = useState("");
   const [exchangedUsd, setExchangedUsd] = useState("");
-  const startingPesos = /^\d+$/.test(freeIn.trim().replace(/[ ,]/g, "")) ? Number(freeIn.replace(/[ ,]/g, "")) : 0;
+  const startingPesos = (isWhole() ? /^\d+$/ : /^\d+(\.\d{1,2})?$/).test(freeIn.trim().replace(/[ ,]/g, "")) ? Number(freeIn.replace(/[ ,]/g, "")) : 0;
   const exchangeRate = exchangedUsd.trim() ? startingPesos / Number(exchangedUsd) : null;
   const validExchange = startingPesos > 0 && startingPesos <= 100000000 &&
-    (exchangeRate == null || (Number.isFinite(exchangeRate) && exchangeRate >= 1 && exchangeRate <= 100000));
+    (exchangeRate == null || (Number.isFinite(exchangeRate) && exchangeRate >= 0.0001 && exchangeRate <= 100000));
   const s = props.data?.summary, w = props.data?.wallets, d = props.data?.dashboard, m = props.data?.market;
   if (!s || !w) return null;
   const max = Math.max(1, ...(d?.days || []).map((x) => x.total));
@@ -1613,14 +1625,14 @@ function Dashboard(props: { data: TripData | null; test: boolean; onFreeCash: (a
           setExchangedUsd("");
         }}>
           <label style={{ display: "grid", gap: 4 }}>
-            Pesos received
-            <input style={field} inputMode="numeric" value={freeIn} onChange={(e) => setFreeIn(e.target.value)} />
+            {LocalWord()} received
+            <input style={field} inputMode={isWhole() ? "numeric" : "decimal"} value={freeIn} onChange={(e) => setFreeIn(e.target.value)} />
           </label>
           <label style={{ display: "grid", gap: 4 }}>
             Dollars exchanged (optional)
             <input style={field} inputMode="decimal" value={exchangedUsd} onChange={(e) => setExchangedUsd(e.target.value)} />
           </label>
-          <button type="submit" style={btn} disabled={!validExchange}>Set starting pesos</button>
+          <button type="submit" style={btn} disabled={!validExchange}>Set starting {localWord()}</button>
         </form>
       </details>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -1659,7 +1671,7 @@ function Dashboard(props: { data: TripData | null; test: boolean; onFreeCash: (a
         ))}
       </div>
       <p style={muted}>
-        {m ? "Today's rate " + Math.round(m.rate).toLocaleString("en-US") + " pesos per $ (" + prettyDate(m.day) + ")" : "Today's rate not loaded yet"}
+        {m ? "Today's rate " + fmtRate(m.rate) + " " + localWord() + " per $ (" + prettyDate(m.day) + ")" : "Today's rate not loaded yet"}
         {d && d.atm_vs_market_pct != null ? " · your ATM rate is " + Math.abs(d.atm_vs_market_pct) + "% " + (d.atm_vs_market_pct >= 0 ? "worse" : "better") : ""}
       </p>
     </Section>

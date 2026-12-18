@@ -4,6 +4,7 @@
 // server or from the owner's typing; nothing here works money out.
 import { useState } from "react";
 import { prettyDate, usd } from "./format";
+import { LocalWord, fmtLocal, isWhole, localWord, roundLocal } from "./trip_currency";
 import { BottomSheet, CategoryPickerSheet } from "./TransactionRow";
 import { CategoryIcon, amountStyle, btn, chip, dangerBtn, field, linkBtn, muted, primary, rowMeta, rowTitle } from "./ui";
 
@@ -30,10 +31,10 @@ export type CardCandidate = { transaction_id: string; date: string; usd: number;
 export type TripEdit = { name?: string; note?: string; sub?: string; amount?: number; date?: string; days?: number };
 
 export function cop(n: number): string {
-  return "COP " + Math.round(Math.abs(Number(n) || 0)).toLocaleString("en-US");
+  return fmtLocal(n);
 }
 function money(n: number, cur: string): string {
-  return cur === "COP" ? cop(n) : usd(n);
+  return cur === "USD" ? usd(n) : fmtLocal(n, cur);
 }
 
 export function tripTitle(e: TripRowEntry): string {
@@ -49,7 +50,7 @@ export function isSpending(e: TripRowEntry): boolean {
 // How a row was paid, as the small tag and the sheet's first line say it.
 export function tripPaidWith(e: TripRowEntry, pooled: boolean, short?: boolean): string {
   if (e.kind === "card") return e.pending ? "Card · pending" : "Card";
-  if (e.kind === "funding") return short ? "Pesos in" : "Pesos received";
+  if (e.kind === "funding") return LocalWord() + (short ? " in" : " received");
   if (e.kind === "topup") return short ? "ATM cash" : "ATM cash in";
   if (e.wallet === "card") return "Card · waiting for bank";
   return pooled ? "Cash" : e.wallet === "free" ? "Cash I brought" : "ATM cash";
@@ -144,7 +145,7 @@ export function TripEditSheet(props: {
   if ((card || spend) && sub !== (e.category || "") && (sub || card)) edit.sub = sub;
   if (spend) {
     if (name.trim() && name.trim() !== (e.name || "")) edit.name = name.trim();
-    if (amt > 0 && amt !== e.amount) edit.amount = e.currency === "COP" ? Math.round(amt) : Math.round(amt * 100) / 100;
+    if (amt > 0 && amt !== e.amount) edit.amount = e.currency === "USD" ? Math.round(amt * 100) / 100 : roundLocal(amt, e.currency);
     if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date !== e.date) edit.date = date;
     if (days !== (e.days && e.days > 1 ? e.days : 1)) edit.days = days;
   }
@@ -228,8 +229,8 @@ export function TripEditSheet(props: {
 
         {spend ? (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <label style={label}>Amount ({e.currency === "COP" ? "pesos" : "dollars"})
-              <input style={field} inputMode={e.currency === "COP" ? "numeric" : "decimal"} value={amount} onChange={(ev) => setAmount(ev.target.value)} />
+            <label style={label}>Amount ({e.currency === "USD" ? "dollars" : localWord(e.currency)})
+              <input style={field} inputMode={e.currency !== "USD" && isWhole(e.currency) ? "numeric" : "decimal"} value={amount} onChange={(ev) => setAmount(ev.target.value)} />
             </label>
             <label style={label}>Date
               <input style={{ ...field, colorScheme: "dark light" }} type="date" value={date} onChange={(ev) => setDate(ev.target.value)} />
@@ -279,7 +280,7 @@ export function TripEditSheet(props: {
               <p style={muted}>Not linked to a bank withdrawal yet. It links on its own when the withdrawal syncs, and the dollars change to what the bank charged.</p>
             ) : null}
             {(e.refunds || []).map((r) => <p key={r.transaction_id} style={muted}>Fee refund · {r.name || "ATM fee refund"} · −{usd(r.usd)}</p>)}
-            {props.onEditFunding ? <button type="button" style={btn} onClick={props.onEditFunding}>Edit pesos, dollars, date or withdrawal</button> : null}
+            {props.onEditFunding ? <button type="button" style={btn} onClick={props.onEditFunding}>Edit {localWord()}, dollars, date or withdrawal</button> : null}
             <button type="button" style={dangerBtn} onClick={sure ? props.onRemoveFunding : () => setSure(true)}>{sure ? "Tap again to remove" : "Remove this cash source"}</button>
           </div>
         ) : null}

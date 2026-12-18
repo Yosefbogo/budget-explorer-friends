@@ -9,7 +9,7 @@ export type SiteSettings = {
   start_name: string;
   income_sources: string[];
   account_nicknames: Record<string, string>;
-  trips: { category: string; from: string; to: string }[];
+  trips: { category: string; from: string; to: string; currency?: string }[];
   conventions: string[];
   ai_monthly_limit_usd: number | null;
   ai_auto_file: boolean;

@@ -13,8 +13,8 @@ export function tripRows(items: Item[]) {
   return tripTotals(items).sort((a, b) => b.from.localeCompare(a.from));
 }
 
-export default function TripsList(props: { items: Item[] }) {
-  const rows = tripRows(props.items);
+export default function TripsList(props: { items: Item[]; only?: string[] }) {
+  const rows = tripRows(props.items).filter((t) => !props.only || props.only.includes(t.category));
   if (!rows.length) return null;
   return (
     <div>

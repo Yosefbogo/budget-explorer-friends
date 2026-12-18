@@ -66,7 +66,7 @@ export function tripMatchSimilar(a, b) {
 // into dollars at the day's rate; the card's own rate and a foreign fee can add a few percent.
 export function tripMatchTolerance(entry) {
   const usd = Math.abs(Number(entry && entry.usd) || 0);
-  return entry && entry.currency === "COP" ? Math.max(1, usd * 0.06) : Math.max(0.5, usd * 0.01);
+  return entry && entry.currency && entry.currency !== "USD" ? Math.max(1, usd * 0.06) : Math.max(0.5, usd * 0.01);
 }
 
 // entry: { usd, currency, date, name, card }   bank: { amount, date, authorized_date, name,
@@ -168,7 +168,7 @@ const TRIP_MATCH_COUNTED = "t.removed = 0 AND COALESCE(t.archived, 0) = 0 AND t.
 
 // A typed card charge as the scorer wants it.
 export function tripMatchEntry(row) {
-  return { id: row.transaction_id, usd: Number(row.amount), currency: row.orig_currency === "COP" ? "COP" : "USD",
+  return { id: row.transaction_id, usd: Number(row.amount), currency: row.orig_currency && row.orig_currency !== "USD" ? row.orig_currency : "USD",
     date: row.date, name: row.merchant_name || row.name || "", card: row.trip_card || null, category: row.category || "" };
 }
 
@@ -391,6 +391,8 @@ export function tripMatchOptions(ambiguous, banks) {
 //   worth the difference between the dollars paid and the cash rows' dollars ("pesos left").
 //   Before any funding with dollars exists there is no pool rate: rows keep the temporary rate
 //   they were saved with, and are priced again the moment funding is added.
+//   "Pesos" here means the trip's own currency (Settings -> Trips, pesos when unset): any
+//   non-dollar amount on the trip's cash rows.
 // ---------------------------------------------------------------------------
 
 export const TRIP_MATCH_TEMP_RATE = 3500;
@@ -423,7 +425,7 @@ export async function tripMatchPoolState(db, trip, test) {
   const scope = t ? "t.removed = 0 AND t.trip_test = 1" : TRIP_MATCH_COUNTED + " AND COALESCE(t.trip_test, 0) = 0";
   const rows = await tripMatchRows(db, `SELECT t.transaction_id, t.account_id, t.amount, t.orig_amount, t.fx_rate FROM transactions t
     WHERE t.transaction_id LIKE 'trip:%' AND t.transaction_id NOT LIKE '%:in' AND t.account_id IN ${TRIP_MATCH_CASH_WALLETS}
-      AND t.source = 'manual' AND t.orig_currency = 'COP' AND t.orig_amount IS NOT NULL
+      AND t.source = 'manual' AND t.orig_currency IS NOT NULL AND t.orig_currency <> 'USD' AND t.orig_amount IS NOT NULL
       AND lower(trim(t.category)) = ? AND ${scope}`, [norm]);
   const receivedCop = funding.reduce((n, f) => n + Number(f.cop), 0);
   const grossCents = funding.reduce((n, f) => n + Number(f.usd_cents), 0);

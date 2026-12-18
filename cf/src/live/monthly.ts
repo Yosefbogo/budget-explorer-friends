@@ -7,7 +7,7 @@
 
 export type MoneyKind = "spend" | "refund" | "income" | "unfiled" | "transfer";
 export type MonthlyItem = { d: string; amt: number; kind: MoneyKind; cat: string };
-export type Trip = { category: string; from: string; to: string };
+export type Trip = { category: string; from: string; to: string; currency?: string };
 
 let tripList: Trip[] = [];
 let tripNames = new Set<string>();
