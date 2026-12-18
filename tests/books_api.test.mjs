@@ -1083,6 +1083,21 @@ check("banks list fills account id and status from the database", chaseAccounts.
 dup.sqlite.exec("UPDATE accounts SET status = 'hidden' WHERE account_id = 'acc_dup'");
 const dupNw2 = await call("/api/books/networth", dupEnv, { token: TOKEN });
 check("hiding the extra Venture X stops the double count", near(dupNw2.json.current.liabilities, 250) && near(dupNw2.json.current.net, 750), JSON.stringify(dupNw2.json.current));
+// Trip Mode's wallets have no bank balance and showed as "Closed · Unavailable" (2026-12-18).
+{
+  const accCols = dup.sqlite.prepare("PRAGMA table_info(accounts)").all().map((c) => c.name);
+  for (const [id, name] of [["manual:trip-cash", "Cash (trip)"], ["manual:free-cash", "Free cash"], ["manual:trip-card", "Card (waiting for bank)"]]) {
+    const vals = { account_id: id, name, type: "depository", subtype: "cash", status: "closed" };
+    const use = Object.keys(vals).filter((k) => accCols.includes(k));
+    dup.sqlite.prepare("INSERT OR IGNORE INTO accounts (" + use.join(", ") + ") VALUES (" + use.map(() => "?").join(", ") + ")").run(...use.map((k) => vals[k]));
+  }
+  const tripNw = await call("/api/books/networth", dupEnv, { token: TOKEN });
+  const ids = (tripNw.json.current.accounts || []).map((a) => a.account_id);
+  check("net worth leaves out the trip wallets and keeps the same totals",
+    tripNw.status === 200 && !ids.some((id) => /^manual:(trip-cash|free-cash|trip-card)$/.test(id)) &&
+    near(tripNw.json.current.liabilities, 250) && near(tripNw.json.current.net, 750) && tripNw.json.current.incomplete === dupNw2.json.current.incomplete,
+    JSON.stringify(tripNw.json.current));
+}
 const dupRecon = await call("/api/books/banks/reconnected", dupEnv, { method: "POST", token: TOKEN, body: { item_id: "item_chase" } });
 check("reconnect reports added, missing, and merged accounts", dupRecon.status === 200 && dupRecon.json.accounts_added[0].name === "Freedom" && dupRecon.json.accounts_missing[0].mask === "2222" && dupRecon.json.accounts_merged[0].merged_into === "acc_live", dupRecon.text.slice(0, 300));
 const oldDupBot = { calls: [], async listItems() { return []; }, async createLinkToken() { return { link_token: "x" }; }, async finishReconnect() { return { added: 1, modified: 0, removed: 0 }; } };

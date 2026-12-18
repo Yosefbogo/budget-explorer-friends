@@ -2855,6 +2855,8 @@ function netWorthGroup(type, subtype) {
   return String(subtype || "").toLowerCase().includes("loan") ? "loan" : "cash";
 }
 
+const NETWORTH_HIDDEN_ACCOUNTS = new Set(["manual:trip-cash", "manual:free-cash", "manual:trip-card"]);
+
 async function getNetWorth(req, url, env) {
   const gate = await etagGate(req, env, "networth");
   if (gate.error) return gate.error;
@@ -2891,6 +2893,9 @@ async function getNetWorth(req, url, env) {
     } catch (e) {}
   }
   const accounts = accountRows.filter((a) => {
+    // Trip Mode's own wallets (Cash (trip), Free cash, Card waiting for bank) are bookkeeping
+    // accounts with no bank balance; they showed as "Closed · Unavailable" (owner, 2026-12-18).
+    if (NETWORTH_HIDDEN_ACCOUNTS.has(a.account_id)) return false;
     if (a.item_id && removedItems.has(a.item_id)) return false;
     if (aCols.has("status") && accountIsQuiet(accountStatusValue(a.status) || "active")) return false;
     return true;
