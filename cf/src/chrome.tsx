@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-type Mode = "system" | "light" | "dark" | "paper";
+type Mode = "system" | "light" | "dark";
 function ThemeSwitch() {
   const [mode, setMode] = useState<Mode>(() => {
-    try { const m = localStorage.getItem("bx-theme"); return m === "light" || m === "dark" || m === "paper" ? m : "system"; } catch { return "system"; }
+    // Anything else saved here (such as the old "paper" theme) falls back to System.
+    try { const m = localStorage.getItem("bx-theme"); return m === "light" || m === "dark" ? m : "system"; } catch { return "system"; }
   });
   useEffect(() => {
     const el = document.documentElement;
@@ -21,7 +22,11 @@ function ThemeSwitch() {
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
   }, [open]);
-  const opts: [Mode, string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"], ["paper", "Paper"]];
+  const opts: [Mode, string, JSX.Element][] = [
+    ["system", "Auto", <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>],
+    ["light", "Light", <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></svg>],
+    ["dark", "Dark", <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>],
+  ];
   return (
     <div className="bx-theme" role="group" aria-label="Appearance">
       <button type="button" aria-label="Toggle light and dark theme" title="Toggle light and dark theme" onClick={() => {
@@ -36,14 +41,15 @@ function ThemeSwitch() {
         <button ref={trigger} type="button" aria-label="Choose theme" aria-expanded={open} onClick={() => setOpen(v => !v)} style={{ width: 32, minWidth: 32 }}>
           <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m4 6 4 4 4-4" /></svg>
         </button>
-        {open && <div role="group" aria-label="Theme options" style={{ position: "absolute", top: "100%", right: 0, zIndex: 100, width: 148, padding: 4, border: "1px solid var(--hairline)", borderRadius: 10, background: "var(--bg)", boxShadow: "0 4px 16px rgba(0,0,0,.18)" }}>
-          {opts.map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => { setMode(value); setOpen(false); trigger.current?.focus(); }} style={{ display: "flex", justifyContent: "space-between", width: "100%", minWidth: 0, height: 36, minHeight: 36, padding: "0 10px", color: mode === value ? "var(--accent)" : "var(--text)", background: mode === value ? "var(--surface)" : "transparent" }}>
-            {label}{mode === value && <span aria-hidden="true">✓</span>}
-          </button>)}
+        {open && <div className="bx-theme-menu" role="group" aria-label="Theme options">
+          <div className="bx-seg" role="radiogroup" aria-label="Theme">
+            {opts.map(([value, label, icon]) => <button key={value} type="button" role="radio" aria-checked={mode === value} onClick={() => setMode(value)}>
+              {icon}<span>{label}</span>
+            </button>)}
+          </div>
           {/* A manual reload: the Android app has no address bar or pull-to-refresh. */}
-          <div aria-hidden="true" style={{ height: 1, margin: "4px 2px", background: "var(--hairline)" }} />
-          <button type="button" onClick={() => { setOpen(false); window.location.reload(); }} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0, height: 44, minHeight: 44, padding: "0 10px", color: "var(--text)", background: "transparent" }}>
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" /></svg>
+          <button type="button" className="bx-menu-row" onClick={() => { setOpen(false); window.location.reload(); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" /></svg>
             Reload page
           </button>
         </div>}

@@ -2,6 +2,7 @@
 // Plaid allows a limited number of bank connections for life, so Reconnect (Plaid
 // update mode) is used to fix a login instead of linking the same bank again.
 import { useEffect, useState } from "react";
+import { PrivateAmount } from "./PrivateAmount";
 import { api, explain } from "./api";
 import { MISSING_ACCOUNT_BADGE, accountDisplayName, maskLabel, prettyDate } from "./format";
 import { Banner, Loading, Icon, RADIUS, btn, card as cardStyle, dangerBtn, field, linkBtn, muted, pageStyle, primary, rowMeta, rowTitle, statLabel } from "./ui";
@@ -34,6 +35,13 @@ type BankAccount = {
 };
 type KeepAccount = { account_id?: string; name?: string; mask?: string; status?: string };
 type SyncItem = { item_id: string; institution: string; added: number; modified: number; removed: number; error: string | null; login_required: boolean; skipped: boolean };
+
+function BankBalance({ account }: { account: BankAccount }) {
+  if (typeof account.current_balance !== "number") return <>Balance unavailable</>;
+  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: account.currency || "USD" }).format(account.current_balance);
+  if (account.type === "credit" || account.type === "loan") return <>{amount}</>;
+  return <PrivateAmount label={(account.nickname || account.name || "Account") + " balance"}>{amount}</PrivateAmount>;
+}
 
 const STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "off" }> = {
   active: { label: "Connected", tone: "ok" },
@@ -291,7 +299,7 @@ export default function BanksPage() {
                       {a.status === "hidden" ? <div style={rowMeta}>Hidden. It does not count in totals.</div> : null}
                     </div>
                     <div style={{ flex: "0 1 auto", textAlign: "right", minWidth: 0 }}>
-                      <div style={{ fontSize: 15, fontWeight: 600, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{typeof a.current_balance === "number" ? new Intl.NumberFormat("en-US", { style: "currency", currency: a.currency || "USD" }).format(a.current_balance) : "Balance unavailable"}</div>
+                      <div style={{ fontSize: 15, fontWeight: 600, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}><BankBalance account={a} /></div>
                       {a.balance_fetched_at ? <div style={rowMeta}>As of {when(a.balance_fetched_at)}</div> : null}
                     </div>
                   </div>

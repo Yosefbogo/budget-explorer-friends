@@ -192,6 +192,29 @@ Home screen**. On iPhone in Safari, tap **Share**, then **Add to Home Screen**.
   the local currency. Trip spending is kept separate from your monthly budget.
 - **Settings:** accounts and net worth, categories, rules, import and export.
 
+## Connect an AI (optional, advanced)
+
+You can ask Claude, ChatGPT or another AI app about your budget, for example "How much did
+we spend on groceries last month?" The connector is **read-only**: it can look up
+transactions (with notes), budgets, categories, rules and trends, using the same
+calculations as **Ask**. It can't change anything or fetch bank balances. What it looks up
+is sent to the AI company you connect.
+
+It's off until you set it up, once:
+
+1. In Zero Trust, open **Access → Applications → Add an application → Self-hosted**.
+   For the address, use your site's address plus `/api/books/mcp` (for example
+   `budget-explorer.yourname.workers.dev/api/books/mcp`). Allow only your own email.
+2. Open that application's **Advanced settings → Managed OAuth**, turn it on, and save.
+3. Copy that application's **Application Audience (AUD) tag**. In Cloudflare, open your
+   app, then **Settings → Variables and Secrets**, add **MCP_AUD** with that value, and
+   tap **Deploy**.
+4. On your site, open **Settings → AI → Connect an AI** and tap **Copy server URL**. In
+   your AI app, add a remote MCP server (Streamable HTTP), paste the URL, and sign in with
+   Cloudflare when asked. Your AI app must support OAuth resource indicators.
+
+To disconnect every AI app, delete that Access application first, then remove **MCP_AUD**.
+
 ## Getting updates
 
 Your copy updates itself. Every Monday it checks for a new released version, and if

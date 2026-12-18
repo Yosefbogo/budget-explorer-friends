@@ -207,6 +207,7 @@ const CHAT_TOOLS = [
       properties: {
         from: { type: "string", description: "First day, YYYY-MM-DD" },
         to: { type: "string", description: "Last day, YYYY-MM-DD" },
+        income_source: { type: "string", description: "Exact saved source of an Income deposit. See list_categories_and_accounts for configured sources." },
         categories: { type: "array", items: { type: "string" }, description: "Exact category names (see list_categories_and_accounts)" },
         search: { type: "string", description: "Words to match in merchant, description, note, category or account" },
       },
@@ -260,6 +261,7 @@ const CHAT_TOOLS = [
         search: { type: "string", description: "Words to match in merchant, description, note, category or account" },
         from: { type: "string", description: "YYYY-MM-DD" },
         to: { type: "string", description: "YYYY-MM-DD" },
+        income_source: { type: "string", description: "Exact saved source of an Income deposit. See list_categories_and_accounts for configured sources." },
         categories: { type: "array", items: { type: "string" } },
         min_amount: { type: "number" },
         max_amount: { type: "number" },
@@ -278,7 +280,7 @@ const CHAT_TOOLS = [
   },
   {
     name: "list_categories_and_accounts",
-    description: "The category names (with group, and whether each is income or a transfer) and the account names. Use it to get exact category names before filtering.",
+    description: "The configured income sources, category names (with group, and whether each is income or a transfer) and the account names. Use it to get exact category names before filtering.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -381,6 +383,7 @@ async function chatRunTool(env, name, input, today, ctx) {
     const from = chatDate(a.from), to = chatDate(a.to);
     if (!from || !to) return { error: "from and to must be YYYY-MM-DD dates" };
     const params = [["summary", "1"], ["from", from], ["to", to], ["q", String(a.search || "").slice(0, 80)]];
+    if (a.income_source !== undefined) params.push(["income_source", a.income_source]);
     for (const c of chatNames(a.categories)) params.push(["category", c]);
     const data = await chatCall(env, (r, u, e) => getTransactions(r, u, e, ""), "transactions", params);
     let count = 0;
@@ -478,6 +481,7 @@ async function chatRunTool(env, name, input, today, ctx) {
     if (a.search) params.push(["q", String(a.search).slice(0, 80)]);
     if (a.from) { const d = chatDate(a.from); if (!d) return { error: "from must be YYYY-MM-DD" }; params.push(["from", d]); }
     if (a.to) { const d = chatDate(a.to); if (!d) return { error: "to must be YYYY-MM-DD" }; params.push(["to", d]); }
+    if (a.income_source !== undefined) params.push(["income_source", a.income_source]);
     for (const c of chatNames(a.categories)) params.push(["category", c]);
     if (Number.isFinite(Number(a.min_amount)) && a.min_amount != null) params.push(["min", String(Math.abs(Number(a.min_amount)))]);
     if (Number.isFinite(Number(a.max_amount)) && a.max_amount != null) params.push(["max", String(Math.abs(Number(a.max_amount)))]);
@@ -488,6 +492,7 @@ async function chatRunTool(env, name, input, today, ctx) {
     const clip = (s, n) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
     const rows = (data.transactions || []).filter((t) => !t.moved_out).map((t) => ({
       ref: t.transaction_id,
+      income_source: t.category === "Income" ? t.income_source || undefined : undefined,
       date: t.date,
       merchant: clip(t.merchant || t.name, 60),
       amount: chatMoney(t.amount),
@@ -521,6 +526,7 @@ async function chatRunTool(env, name, input, today, ctx) {
   if (name === "list_categories_and_accounts") {
     const data = await chatCall(env, (r, u, e) => getMeta(r, e), "meta", []);
     return {
+      income_sources: (await loadSiteSettings(env)).income_sources,
       categories: (data.categories || []).map((c) => ({ name: c.name, group: c.group || undefined, income: c.income ? true : undefined, transfer: c.internal ? true : undefined })),
       accounts: (data.accounts || []).map((x) => x.nickname || [x.name, x.mask ? "…" + x.mask : ""].filter(Boolean).join(" ")),
     };

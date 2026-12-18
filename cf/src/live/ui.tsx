@@ -1,6 +1,6 @@
 // Shared types, styles, and small components for the live pages.
 // Colors always come from the theme variables in cf/src/index.html, so the
-// Light, Dark, and Paper themes all apply here.
+// Light and Dark themes both apply here.
 import React, { useEffect, useRef } from "react";
 import { categoryVisual, tileStyle, usd } from "./format";
 

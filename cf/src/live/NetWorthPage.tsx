@@ -2,6 +2,7 @@
 // accounts (budget-bot caches them on every sync and keeps one per day). Ported from
 // the old dashboard's Net Worth tab.
 import { useEffect, useState } from "react";
+import { PrivateAmount } from "./PrivateAmount";
 import { api, explain } from "./api";
 import { START_DATE, START_LABEL } from "./config";
 import { MISSING_ACCOUNT_BADGE, accountDisplayName, maskLabel, prettyDate, usd } from "./format";
@@ -60,6 +61,8 @@ function NetWorthDetails({ expanded }: { expanded: boolean }) {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const [allHistory, setAllHistory] = useState(false);
+  const [netShown, setNetShown] = useState(false);
+  useEffect(() => { if (!expanded) setNetShown(false); }, [expanded]);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const onChange = () => setRefresh((n) => n + 1);
@@ -88,18 +91,18 @@ function NetWorthDetails({ expanded }: { expanded: boolean }) {
       {!data.has_balances_table ? <Banner text="Balances are not in the database yet. Apply budget-bot's database migrations and run Sync now on Banks." /> : null}
       <div>
         <div style={statLabel}>Net worth</div>
-        <div style={{ fontSize: 36, lineHeight: 1.1, fontWeight: 700, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", color: cur.net < 0 ? "var(--danger)" : "var(--text)" }}>{signedUsd(cur.net)}</div>
+        <div style={{ fontSize: 36, lineHeight: 1.1, fontWeight: 700, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", color: netShown && cur.net < 0 ? "var(--danger)" : "var(--text)" }}><PrivateAmount label="net worth" shown={netShown} onToggle={() => setNetShown(!netShown)}>{signedUsd(cur.net)}</PrivateAmount></div>
         <p style={{ ...muted, fontSize: 14, marginTop: 4 }}>
           {cur.as_of ? "Balances as of " + new Date(cur.as_of).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + ". " : ""}
           Only accounts linked on the Banks page are counted.{cur.incomplete ? " Some balances were unavailable, so the total may be incomplete." : ""}
-          {change !== null ? " " + (change >= 0 ? "Up " : "Down ") + usd(Math.abs(change)) + " since " + prettyDate(first.date) + " (linking or removing a bank also moves this)." : ""}
+          {netShown && change !== null ? " " + (change >= 0 ? "Up " : "Down ") + usd(Math.abs(change)) + " since " + prettyDate(first.date) + " (linking or removing a bank also moves this)." : ""}
         </p>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         {[["Assets", cur.assets], ["Liabilities", cur.liabilities]].map(([label, n]) => (
           <div key={label as string} style={{ ...card, background: "var(--accent-subtle)" }}>
             <div style={statLabel}>{label}</div>
-            <div style={{ fontSize: 21, fontWeight: 700, fontVariantNumeric: "tabular-nums", marginTop: 3 }}>{signedUsd(n as number)}</div>
+            <div style={{ fontSize: 21, fontWeight: 700, fontVariantNumeric: "tabular-nums", marginTop: 3 }}>{label === "Assets" ? <PrivateAmount label="total assets">{signedUsd(n as number)}</PrivateAmount> : signedUsd(n as number)}</div>
             {label === "Liabilities" ? <div style={{ ...rowMeta, marginTop: 3 }}>Card credits reduce this total.</div> : null}
           </div>
         ))}
@@ -118,17 +121,17 @@ function NetWorthDetails({ expanded }: { expanded: boolean }) {
                     {a.status === "closed" ? <span style={rowMeta}>Closed</span> : null}
                     {a.status === "missing" ? <span style={{ display: "block", marginTop: 2, fontSize: 12, lineHeight: "16px", fontWeight: 650, color: "var(--dv1)", overflowWrap: "anywhere" }}>{MISSING_ACCOUNT_BADGE}</span> : null}
                   </div>
-                  <div style={{ fontSize: 15, fontWeight: 600, fontVariantNumeric: "tabular-nums", color: a.balance === null ? "var(--text2)" : a.side === "liability" && (a.balance || 0) < 0 ? "var(--success)" : "var(--text)", fontStyle: a.balance === null ? "italic" : "normal" }}>{bal(a)}</div>
+                  <div style={{ fontSize: 15, fontWeight: 600, fontVariantNumeric: "tabular-nums", color: a.balance === null ? "var(--text2)" : a.side === "liability" && (a.balance || 0) < 0 ? "var(--success)" : "var(--text)", fontStyle: a.balance === null ? "italic" : "normal" }}>{a.side === "asset" && a.balance !== null ? <PrivateAmount label={name(a) + " balance"}>{bal(a)}</PrivateAmount> : bal(a)}</div>
                 </div>
               ))}
             </div>
           </Section>
         );
       })}
-      <Section title="Trend" hint="One point per day, from the last bank sync that day. A day with no sync for an account reuses its previous balance."
+      {netShown && <Section title="Trend" hint="One point per day, from the last bank sync that day. A day with no sync for an account reuses its previous balance."
         actions={<button type="button" aria-pressed={allHistory} disabled={loading} onClick={() => setAllHistory((x) => !x)} style={chip(allHistory)}>{allHistory ? "All history" : START_LABEL}</button>}>
         {loading ? <Loading /> : !data.has_history_table ? <p style={muted}>Daily history starts once budget-bot's migration 0004 is applied.</p> : <Chart points={data.history} />}
-      </Section>
+      </Section>}
     </div>
   );
 }

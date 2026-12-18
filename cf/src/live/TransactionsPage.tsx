@@ -34,6 +34,7 @@ type Filters = {
   includeInternal: boolean;
   includeArchived: boolean;
   attention: boolean;
+  transactionId?: string;
 };
 type Facets = { categories: Record<string, number>; accounts: Record<string, number>; types: Record<string, number>; total: number };
 
@@ -41,7 +42,10 @@ type Facets = { categories: Record<string, number>; accounts: Record<string, num
 const DEFAULT_PRESET = "since-start";
 const blank = (): Filters => ({ preset: DEFAULT_PRESET, from: "", to: "", types: [], cats: [], accts: [], min: "", max: "", pending: "", uncategorized: false, includeInternal: false, includeArchived: false, attention: false });
 const initialFilters = (): Filters => {
-  const category = new URLSearchParams(window.location.search).get("category");
+  const query = new URLSearchParams(window.location.search);
+  const transactionId = query.get("transaction_id");
+  if (transactionId) return { ...blank(), transactionId, preset: "all", includeInternal: true };
+  const category = query.get("category");
   if (category) return { ...blank(), cats: [category], preset: "all", includeInternal: true };
   const attention = new URLSearchParams(window.location.search).get("attention") === "1" ||
     window.location.pathname.replace(/\/+$/, "").endsWith("/review");
@@ -57,7 +61,7 @@ const VIEW_KEY = "bx-tx-view";
 function startView(): View {
   try {
     const qs = new URLSearchParams(window.location.search);
-    if (qs.get("category") || qs.get("attention") === "1" || /\/review\/?$/.test(window.location.pathname)) return "all";
+    if (qs.get("transaction_id") || qs.get("category") || qs.get("attention") === "1" || /\/review\/?$/.test(window.location.pathname)) return "all";
     if (qs.get("view") === "income" || /\/income\/?$/.test(window.location.pathname)) return "income";
     const v = localStorage.getItem(VIEW_KEY);
     return v === "spending" || v === "income" ? v : "all";
@@ -137,6 +141,7 @@ function buildParams(f: Filters, search: string, sort: string): URLSearchParams 
   if (f.includeArchived) p.set("include_archived", "1");
   if (f.attention && f.preset !== "before-start") p.set("attention", "1");
   f.types.forEach((x) => p.append("type_filter", x));
+  if (f.transactionId) p.set("transaction_id", f.transactionId);
   p.set("sort", sort);
   return p;
 }
@@ -494,6 +499,10 @@ export default function TransactionsPage() {
   return (
     <div data-screen="ledger" style={{ ...pageStyle, gap: 10 }}>
       <PageHeader title="Transactions" />
+      {filters.transactionId ? <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={rowMeta}>Transaction from your email</span>
+        <a href={apiBase() + "/transactions"} style={linkBtn}>See all transactions</a>
+      </div> : null}
       {viewSwitch}
       {/* Top (redesigned 2026-11-30): slim search, a month switcher with count and sort,
           extra filters only when set, one-line totals. */}
@@ -644,7 +653,7 @@ export default function TransactionsPage() {
       <Banner text={actions.error} />
       <ActionNotices actions={actions} />
       {actions.dismissedId && <button type="button" style={linkBtn} disabled={actions.busy} onClick={actions.undo}>Undo dismissal</button>}
-      {ready && !loading && !visibleTxns.length ? <Empty text={attention ? "Nothing needs attention." : "No transactions match."} /> : null}
+      {ready && !loading && !visibleTxns.length ? <Empty text={filters.transactionId ? "This transaction is no longer available. See all transactions for its latest version." : attention ? "Nothing needs attention." : "No transactions match."} /> : null}
 
       {canReorder && dateSort && visibleTxns.some((tx, i) => tx.date && tx.date === visibleTxns[i + 1]?.date) ? (
         <p role="status" style={{ ...rowMeta, margin: 0 }}>{savingOrder ? "Saving order…" : orderStatus || "Press and hold a row, then drag it within its day."}</p>
@@ -690,7 +699,7 @@ export default function TransactionsPage() {
                 {marker ? <div aria-hidden="true" style={{ position: "absolute", insetInline: 0, [marker === "before" ? "top" : "bottom"]: -6, height: 3, background: "var(--accent)", borderRadius: 3 }} /> : null}
                 <div style={{ flex: 1, minWidth: 0, ...(moving ? { transform: "translate3d(0,var(--drag-y, 0px),0)", borderRadius: 10, boxShadow: "0 3px 12px var(--hairline)", background: "var(--bg)" } : {}) }}>
                   <TransactionRow tx={tx} categories={cats} account={tx.account_id ? accountName(tx.account_id) : tx.account_name}
-                    detail={dateSort ? "" : prettyDate(tx.date)} actions={actions} attention={attention} lastOfDay={lastOfDay} allowArchive
+                    detail={dateSort ? "" : prettyDate(tx.date)} actions={actions} attention={attention} lastOfDay={lastOfDay} allowArchive initialCategoryOpen={filters.transactionId === tx.transaction_id && !tx.pending}
                     reorder={movable ? (direction) => {
                       const neighbor = neighborAt(direction);
                       if (neighbor?.date === tx.date && tx.date) {

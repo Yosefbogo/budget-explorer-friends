@@ -68,7 +68,7 @@ type TripData = {
     funding: { id: string; source: CashSource; date: string; cop: number; usd_cents: number; created_at: string;
       bank_id?: string | null; bank?: TripFundingBank | null; refunds?: TripRefund[]; refund_usd?: number; options?: TripMatchOption[] }[];
     funded_usd: number; card_usd: number; spent_cop: number; received_cop: number; left_cop: number; reference_rate: number;
-    refunds_usd?: number; net_funded_usd?: number;
+    refunds_usd?: number; net_funded_usd?: number; gross_funded_usd?: number;
     // Cash pool: pool_rate = pesos received / dollars paid (null until some pesos cost dollars).
     short_cop?: number; pool_rate?: number | null; rate_is_temp?: boolean; cash_usd?: number; left_usd?: number | null;
   };
@@ -1198,7 +1198,7 @@ function TripLedgerSummary({ data, test, onAddFunding, children }: { data: TripD
                 <p style={muted}>Cash spent {cop(ledger.spent_cop)} · {signed(cashUsd, "USD")}</p>
                 {pooled ? <p style={muted}>Pesos left {signed(ledger.left_cop, "COP")} · ≈{signed(ledger.left_usd as number, "USD")}</p> : null}
                 {pooled ? <p style={muted}>Cash spent + pesos left = dollars paid for pesos, so the total is card charges + dollars paid.</p> : null}
-                {ledger.refunds_usd ? <p style={muted}>ATM fee refund {usd(ledger.refunds_usd)} came back separately and is not taken off.</p> : null}
+                {ledger.refunds_usd ? <p style={muted}>ATM fee refund −{usd(ledger.refunds_usd)} is taken off (paid {usd(ledger.gross_funded_usd ?? ledger.funded_usd + ledger.refunds_usd)} before it).</p> : null}
               </details>
             </div>
           </div>

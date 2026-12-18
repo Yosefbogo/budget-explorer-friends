@@ -107,6 +107,18 @@ const pinned = { ...base(), TEAM_DOMAIN: "example", POLICY_AUD: "set-by-hand" };
 const pinnedRes = await call("/", pinned);
 check("a POLICY_AUD set by hand still wins", pinnedRes.status === 403 && !(await pinned.BX_PREFS.get("access_aud")));
 
+// The AI connector has its own Access app (MCP_AUD). Its sign-in never opens the site and is
+// never saved as the site's AUD tag, even on a brand-new site that hasn't learned one yet.
+const mcpToken = signJwt({ iss: "https://example.cloudflareaccess.com", aud: "mcp-app", exp: Math.floor(Date.now() / 1000) + 3600, email: "owner@example.com" });
+const fresh = { ...base(), TEAM_DOMAIN: "example", MCP_AUD: "mcp-app" };
+const mcpOnSite = await app.fetch(new Request(SITE + "/", { headers: { "Cf-Access-Jwt-Assertion": mcpToken } }), fresh, ctx);
+check("a connector sign-in can't open the site", mcpOnSite.status === 403 && !(await fresh.BX_PREFS.get("access_aud")));
+const mcpCall = await app.fetch(new Request(SITE + "/api/books/mcp", { method: "POST", headers: { "Cf-Access-Jwt-Assertion": mcpToken, "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }), fresh, ctx);
+const mcpBody = await mcpCall.text();
+check("the connector lists its read-only tools", mcpCall.status === 200 && mcpBody.includes("get_totals") && !(await fresh.BX_PREFS.get("access_aud")), mcpCall.status + " " + mcpBody.slice(0, 200));
+const noMcp = await app.fetch(new Request(SITE + "/api/books/mcp", { method: "POST", headers: { "Cf-Access-Jwt-Assertion": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }), { ...base(), TEAM_DOMAIN: "example" }, ctx);
+check("without MCP_AUD the connector stays off", noMcp.status === 403 || noMcp.status === 401 || (await noMcp.text()).includes("mcp-configuration"), noMcp.status);
+
 const hook = await app.fetch(new Request(SITE + "/plaid", { method: "POST", body: "{}" }), env, ctx);
 check("an unsigned Plaid webhook is refused (and never needs Access)", hook.status === 401);
 

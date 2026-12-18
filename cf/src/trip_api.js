@@ -277,16 +277,17 @@ async function tripCashLedger(db, trip, test, spentCop, options, cashUsd) {
   if (!test && funding.length === 0 && trip.to < todayET()) return null;
   await tripFundingDetails(db, funding, options);
   const receivedCop = funding.reduce((total, row) => total + Number(row.cop), 0);
-  const usdCents = funding.reduce((total, row) => total + Number(row.usd_cents), 0);
+  const grossCents = funding.reduce((total, row) => total + Number(row.usd_cents), 0);
   const refunds = tripRound2(funding.reduce((total, row) => total + (row.refund_usd || 0), 0));
-  const fundedUsd = usdCents / 100;
-  const poolRate = tripMatchPoolRate(receivedCop, usdCents);
+  // Dollars paid for pesos, after the ATM fee refunds that came back (owner's decision 2026-12-14).
+  const fundedUsd = tripRound2(grossCents / 100 - refunds);
+  const poolRate = tripMatchPoolRate(receivedCop, Math.round(fundedUsd * 100));
   const cash = tripRound2(Number(cashUsd) || 0);
   // Pesos left are worth what is left of the dollars paid after the cash spent (priced at the pool
   // rate): category subtotals + pesos left = card charges + dollars paid for pesos, to the cent.
   // Negative when more pesos were spent than received (short_cop says by how many).
   return { funding, received_cop: receivedCop, spent_cop: spentCop, left_cop: receivedCop - spentCop, short_cop: Math.max(0, spentCop - receivedCop),
-    funded_usd: tripRound2(fundedUsd), refunds_usd: refunds, net_funded_usd: tripRound2(fundedUsd - refunds),
+    funded_usd: fundedUsd, gross_funded_usd: tripRound2(grossCents / 100), refunds_usd: refunds, net_funded_usd: fundedUsd,
     pool_rate: poolRate, rate_is_temp: poolRate == null, reference_rate: poolRate == null ? TRIP_COP_TEMPORARY : poolRate,
     cash_usd: cash, left_usd: poolRate == null ? null : tripRound2(fundedUsd - cash) };
 }

@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, explain } from "./api";
 import { invalidateActivity } from "./activity";
-import { INCOME_SOURCES } from "./config";
+import { INCOME_SOURCES, applySiteSettings, rememberSiteSettings } from "./config";
 import { amountLabel, prettyDate, usd } from "./format";
 import { Banner, Cat, CategoryIcon, Icon, TAP, Txn, btn, field, linkBtn, primary } from "./ui";
 
@@ -170,11 +170,11 @@ function CategorySheet(props: { categories: Cat[]; current: string; merchant: st
 }
 
 // Income tab: the swipe picks where the money came from (the category is Income already).
-function SourceSheet(props: { current: string; onPick: (source: string) => void; onNotIncome: () => void; onClose: () => void }) {
+function SourceSheet(props: { current: string; busy: boolean; error: string; onPick: (source: string, create?: boolean) => void; onNotIncome: () => void; onClose: () => void }) {
   const [custom, setCustom] = useState("");
   const known = INCOME_SOURCES.filter(Boolean);
   const row = (name: string) => (
-    <button key={name} type="button" onClick={() => props.onPick(name)} aria-pressed={name === props.current}
+    <button key={name} type="button" disabled={props.busy} onClick={() => props.onPick(name)} aria-pressed={name === props.current}
       style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 48, padding: "0 4px", textAlign: "left", background: "transparent", border: 0, borderBottom: "1px solid var(--hairline)", color: name === props.current ? "var(--accent)" : "var(--text)", font: "inherit", fontSize: 15, cursor: "pointer" }}>
       <span style={{ flex: 1, minWidth: 0 }}>{name}</span>
       {name === props.current ? <span aria-hidden="true">✓</span> : null}
@@ -184,11 +184,12 @@ function SourceSheet(props: { current: string; onPick: (source: string) => void;
     <BottomSheet title="Income source" onClose={props.onClose} footer={
       <button type="button" onClick={props.onNotIncome} style={{ ...linkBtn, paddingLeft: 0 }}>Not income? Pick a category</button>
     }>
+      <Banner text={props.error} />
       {known.map(row)}
       {props.current && !known.includes(props.current) ? row(props.current) : null}
-      <form onSubmit={(e) => { e.preventDefault(); if (custom.trim()) props.onPick(custom.trim()); }} style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <input aria-label="Another source" placeholder="Another source" maxLength={120} value={custom} onChange={(e) => setCustom(e.target.value)} style={{ ...field, flex: 1 }} />
-        <button type="submit" style={btn} disabled={!custom.trim()}>Use</button>
+      <form onSubmit={(e) => { e.preventDefault(); if (custom.trim()) props.onPick(custom.trim(), true); }} style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        <input aria-label="Another source" placeholder="New income source" maxLength={40} value={custom} onChange={(e) => setCustom(e.target.value)} style={{ ...field, flex: 1 }} />
+        <button type="submit" style={btn} disabled={props.busy || !custom.trim()}>Add and use</button>
       </form>
     </BottomSheet>
   );
@@ -387,7 +388,13 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     }
   };
 
-  const save = (tx: Txn, change: TransactionChange) => perform(async () => {
+  const save = (tx: Txn, change: TransactionChange, createSource = false) => perform(async () => {
+    if (createSource && change.income_source) {
+      const added = await api("/api/books/settings/income-sources", { name: change.income_source });
+      applySiteSettings(added.settings);
+      rememberSiteSettings(added.settings);
+      change = { ...change, income_source: added.name };
+    }
     const response = await api("/api/books/transactions/update", { transaction_id: tx.transaction_id, ...change });
     setSuggestions((known) => {
       const next = { ...known };
@@ -593,7 +600,7 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
       <span style={label}>Counts in month</span>
       <CountInMonth tx={tx} disabled={actions.busy} onPick={(month) => actions.save(tx, { budget_month: month })} />
 
-      {tx.category === "Income" && <form style={{ display: "flex", gap: 6, flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); if (await actions.save(tx, { income_source: (sourceDraft ?? tx.income_source ?? "").trim() })) { setSourceDraft(null); setCustomSource(false); } }}>
+      {tx.category === "Income" && <form style={{ display: "flex", gap: 6, flexWrap: "wrap" }} onSubmit={async (e) => { e.preventDefault(); if (await actions.save(tx, { income_source: (sourceDraft ?? tx.income_source ?? "").trim() }, true)) { setSourceDraft(null); setCustomSource(false); } }}>
         <span style={label}>Income source</span>
         {/* Picking a source saves it right away; only a custom source needs Save. */}
         <select aria-label="Income source" value={customSource || !["", ...INCOME_SOURCES].includes(sourceValue) ? "__custom" : sourceValue} disabled={actions.busy} onChange={async (e) => {
@@ -603,9 +610,9 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
           setSourceDraft(value);
           if (await actions.save(tx, { income_source: value })) setSourceDraft(null);
         }} style={field}>
-          <option value="">Unspecified</option>{INCOME_SOURCES.filter(Boolean).map((s) => <option key={s}>{s}</option>)}<option value="__custom">Custom source</option>
+          <option value="">Unspecified</option>{INCOME_SOURCES.filter(Boolean).map((s) => <option key={s}>{s}</option>)}<option value="__custom">Add income source…</option>
         </select>
-        {(customSource || !["", ...INCOME_SOURCES].includes(sourceValue)) && <input aria-label="Custom income source" placeholder="Where it came from" maxLength={120} value={sourceValue} onChange={(e) => setSourceDraft(e.target.value)} style={field} />}
+        {(customSource || !["", ...INCOME_SOURCES].includes(sourceValue)) && <input aria-label="Custom income source" placeholder="New income source" maxLength={40} value={sourceValue} onChange={(e) => setSourceDraft(e.target.value)} style={field} />}
         {customSource || !["", ...INCOME_SOURCES].includes(sourceValue) ? <button type="submit" style={btn} disabled={actions.busy || sourceDraft === null}>Save source</button> : null}
       </form>}
       {tx.category === "Income" && tx.income_source && Number(tx.amount) < 0 && !tx.pending ? (
@@ -643,14 +650,15 @@ export function isRefund(tx: Txn, categories: Cat[]): boolean {
   return true;
 }
 
-export default function TransactionRow({ tx, categories, account, detail, actions, reorder, attention = false, lastOfDay = false, allowArchive = attention, incomeMode = false, hideCategory = false }: {
+export default function TransactionRow({ tx, categories, account, detail, actions, reorder, attention = false, lastOfDay = false, allowArchive = attention, incomeMode = false, hideCategory = false, initialCategoryOpen = false }: {
   tx: Txn; categories: Cat[]; account?: string; detail?: string; actions: Actions; attention?: boolean; lastOfDay?: boolean; allowArchive?: boolean;
   incomeMode?: boolean; // Income tab: the row shows the source, and the swipe picks the source
+  initialCategoryOpen?: boolean;
   hideCategory?: boolean; // Stats category list: every row is already that category, so no icon and no repeated name
   reorder?: (direction: -1 | 1) => void;
 }) {
   const id = tx.transaction_id;
-  const [sheet, setSheet] = useState<null | "details" | "category" | "category-from-details" | "source">(null);
+  const [sheet, setSheet] = useState<null | "details" | "category" | "category-from-details" | "source">(initialCategoryOpen ? "category" : null);
   const [noteOpen, setNoteOpen] = useState(false);
   const category = tx.category || "Uncategorized";
   const merchant = tx.merchant || tx.name || "Unknown";
@@ -667,7 +675,9 @@ export default function TransactionRow({ tx, categories, account, detail, action
   const close = () => setSheet(null);
   const pick = (name: string, always = false) => { close(); actions.save(tx, { category: name, always }); };
   // A source belongs to the Income category (MONEY_RULES), so unfiled money in becomes Income too.
-  const pickSource = (source: string) => { close(); actions.save(tx, { income_source: source, ...(tx.category !== "Income" ? { category: "Income" } : {}) }); };
+  const pickSource = async (source: string, create = false) => {
+    if (await actions.save(tx, { income_source: source, ...(tx.category !== "Income" ? { category: "Income" } : {}) }, create)) close();
+  };
   const label = incomeMode ? (tx.income_source || (tx.category && tx.category !== "Income" ? tx.category : "No source yet")) : category;
 
   const openDetails = () => { actions.setSwipedId(""); setSheet("details"); };
@@ -752,7 +762,7 @@ export default function TransactionRow({ tx, categories, account, detail, action
       </div>
       {sheet === "details" ? <DetailsSheet tx={tx} categories={categories} account={account} actions={actions} attention={attention}
         archiveLabel={archiveLabel} onCategory={() => setSheet("category-from-details")} onClose={close} /> : null}
-      {sheet === "source" ? <SourceSheet current={tx.income_source || ""} onPick={pickSource} onNotIncome={() => setSheet("category")} onClose={close} /> : null}
+      {sheet === "source" ? <SourceSheet busy={actions.busy} error={actions.error} current={tx.income_source || ""} onPick={pickSource} onNotIncome={() => setSheet("category")} onClose={close} /> : null}
       {sheet === "category" || sheet === "category-from-details" ? <CategorySheet categories={categories} current={tx.category || ""} merchant={merchant}
         onPick={pick} onClose={close} onBack={sheet === "category-from-details" ? () => setSheet("details") : undefined} /> : null}
     </SwipeActions>

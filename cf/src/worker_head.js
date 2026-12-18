@@ -91,14 +91,19 @@ async function accessKeys(team) {
   certCache = { at: Date.now(), keys };
   return certCache.keys;
 }
-async function verifyAccess(req, env) {
+async function verifyAccess(req, env, forMcp = false) {
   // Cloudflare Access (the switch in the Worker's settings, or a Zero Trust app) signs the
   // owner in before any request reaches this Worker; the Worker still checks that sign-in
   // itself, so a request that got around Access is refused. TEAM_DOMAIN is required.
   const team = accessTeam(env);
   if (!team) return { ok: false, why: "not-configured" };
   // A set POLICY_AUD always wins. Otherwise use the one saved from the first sign-in, if any.
-  const aud = String(env.POLICY_AUD || "").trim() || (await savedAud(env));
+  const siteAud = String(env.POLICY_AUD || "").trim() || (await savedAud(env));
+  // The AI connector (/api/books/mcp) has its own Access application, MCP_AUD. It is never
+  // learned, and it must differ from the site's, so a connector token can't open the site.
+  const mcpAud = String(env.MCP_AUD || "").trim();
+  if (forMcp && (!mcpAud || mcpAud === siteAud)) return { ok: false, why: "mcp-configuration" };
+  const aud = forMcp ? mcpAud : siteAud;
   const tok = req.headers.get("Cf-Access-Jwt-Assertion") || "";
   const parts = tok.split(".");
   if (parts.length !== 3) return { ok: false, why: "no-token" };
@@ -111,6 +116,7 @@ async function verifyAccess(req, env) {
     if (claims.nbf && claims.nbf - JWT_SKEW_SECONDS > now) return { ok: false, why: "nbf" };
     if (!allowedIssuers(team).includes(claims.iss)) return { ok: false, why: "iss" };
     const auds = (Array.isArray(claims.aud) ? claims.aud : [claims.aud]).filter((a) => typeof a === "string" && a);
+    if (!forMcp && mcpAud && auds.includes(mcpAud)) return { ok: false, why: "aud" };
     if (aud ? !auds.includes(aud) : auds.length !== 1) return { ok: false, why: "aud" };
     let keys = await accessKeys(team);
     let jwk = keys.find((k) => k.kid === header.kid);
@@ -383,6 +389,7 @@ export default {
     if (url.pathname.startsWith("/budget/")) url.pathname = url.pathname.slice(7);
     if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /\n", { headers: { "Content-Type": "text/plain" } });
     // The books API runs its own verifyAccess (plus an Origin check) inside handleBooks.
+    if (url.pathname === "/api/books/mcp") return handleBudgetMcp(req, env);
     if (isBooksPath(url.pathname)) return handleBooks(req, env, url);
     const moved = oldLiveLocation(url.pathname);
     if (moved) {

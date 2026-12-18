@@ -676,8 +676,8 @@ let spendRow;
   const f5 = g5.json.cash_ledger.funding.find((f) => f.id === fid);
   check("an ATM cash entry links to its withdrawal when it syncs, at the bank's dollars, as a Transfer", add.status === 200 && frow().bank_id === "tx_atm2" && frow().usd_cents === 5843 &&
     wd().category === "Transfer" && f5.bank && f5.bank.pending === 1, JSON.stringify(frow()) + JSON.stringify(wd()) + JSON.stringify(f5));
-  check("its ATM fee refund shows on it and comes off the cash cost, without being refiled", f5.refund_usd === 4 && g5.json.cash_ledger.refunds_usd === 4 &&
-    Math.abs(g5.json.cash_ledger.net_funded_usd - (g5.json.cash_ledger.funded_usd - 4)) < 0.005 &&
+  check("its ATM fee refund shows on it and comes off the dollars paid for pesos, without being refiled", f5.refund_usd === 4 && g5.json.cash_ledger.refunds_usd === 4 &&
+    Math.abs(g5.json.cash_ledger.funded_usd - (g5.json.cash_ledger.gross_funded_usd - 4)) < 0.005 && g5.json.cash_ledger.net_funded_usd === g5.json.cash_ledger.funded_usd &&
     sqlite.prepare("SELECT category FROM transactions WHERE transaction_id = 'tx_fee'").get().category === null, JSON.stringify(g5.json.cash_ledger));
 
   const e1 = await post("/api/books/trip/cash-funding/edit", env, { id: fid, cop: 210000, date: "2026-12-12" });
@@ -775,6 +775,52 @@ let spendRow;
   const usdCash = await post("/api/books/trip/spend", env, { id: uid(405), trip: "Colombia Trip", wallet: "free", currency: "USD", amount: 12.34, category: "Taxi", name: "Dollars", date: "2026-12-10" });
   await call(url, env);
   check("dollar cash entries keep their dollars", usdCash.status === 200 && sqlite.prepare("SELECT amount FROM transactions WHERE transaction_id = ?").get("trip:" + uid(405)).amount === 12.34);
+}
+
+// --- ATM fee refunds lower the dollars paid for pesos, so the pool rate and the headline use the
+// net dollars; category subtotals + pesos left still add up to the headline exactly.
+{
+  const { db, sqlite } = makeDb();
+  const env = { ...ACCESS, DB: db, BX_PREFS: kvStore() };
+  const url = "/api/books/trip?trip=Colombia%20Trip";
+  const now = "2026-12-12T00:00:00Z";
+  const near = (a, b) => Math.abs(a - b) < 0.0051;
+  const poolRate = (cop, usd) => Math.round((cop / usd) * 10000) / 10000;
+  const usdAt = (cop, rate) => Math.round((cop / rate) * 100) / 100;
+  sqlite.prepare("UPDATE transactions SET category = 'Colombia Trip' WHERE transaction_id = 'tx_atm'").run();
+  await post("/api/books/trip/cash-funding", env, { id: uid(501), trip: "Colombia Trip", source: "exchange", cop: 325000, usd: 100, date: "2026-12-09" });
+  await post("/api/books/trip/cash-funding", env, { id: uid(502), trip: "Colombia Trip", source: "atm", cop: 400000, usd: 152.4, date: "2026-12-10", bank_id: "tx_atm" });
+  await post("/api/books/trip/cash-funding", env, { id: uid(503), trip: "Colombia Trip", source: "other", cop: 60000, usd: 0, date: "2026-12-11" });
+  await post("/api/books/trip/spend", env, { id: uid(504), trip: "Colombia Trip", pooled: true, amount: 200000, currency: "COP", category: "Taxi", name: "Taxi", date: "2026-12-10" });
+  await post("/api/books/trip/spend", env, { id: uid(505), trip: "Colombia Trip", pooled: true, amount: 180000, currency: "COP", category: "Taxi", name: "Taxi back", date: "2026-12-11" });
+  const g0 = await call(url, env);
+  const grossRate = poolRate(785000, 252.4);
+  check("before any refund the pool uses the dollars paid", near(g0.json.cash_ledger.funded_usd, 252.4) && g0.json.cash_ledger.pool_rate === grossRate &&
+    near(g0.json.summary.total_usd, 300 + 252.4), JSON.stringify(g0.json.cash_ledger).slice(0, 400));
+
+  sqlite.exec(`INSERT INTO transactions (transaction_id, account_id, date, authorized_date, amount, name, merchant_name, pending, category, category_source, flagged, note, created_at, updated_at, removed, plaid_category)
+    VALUES ('tx_fee_back', 'acc_chk', '2026-12-11', '2026-12-11', -4, 'ATM FEE REIMBURSEMENT', NULL, 0, NULL, NULL, 0, '', '${now}', '${now}', 0, 'BANK_FEES:BANK_FEES_ATM_FEES')`);
+  const g1 = await call(url, env);
+  const L = g1.json.cash_ledger, S = g1.json.summary;
+  const netRate = poolRate(785000, 248.4);
+  check("an ATM fee refund lowers the dollars paid for pesos: headline = cards + net dollars", L.refunds_usd === 4 && near(L.gross_funded_usd, 252.4) && near(L.funded_usd, 248.4) &&
+    near(S.total_usd, 300 + 248.4), JSON.stringify({ refunds: L.refunds_usd, gross: L.gross_funded_usd, funded: L.funded_usd, total: S.total_usd }));
+  check("and the pool rate uses the net dollars, so the stored cash rows are priced again", L.pool_rate === netRate &&
+    sqlite.prepare("SELECT fx_rate FROM transactions WHERE transaction_id = ?").get("trip:" + uid(504)).fx_rate === netRate &&
+    near(sqlite.prepare("SELECT amount FROM transactions WHERE transaction_id = ?").get("trip:" + uid(504)).amount, usdAt(200000, netRate)) &&
+    near(sqlite.prepare("SELECT amount FROM transactions WHERE transaction_id = ?").get("trip:" + uid(504) + ":in").amount, -usdAt(200000, netRate)), JSON.stringify(L.pool_rate));
+  const parts = S.by_category.reduce((n, c) => n + c.usd, 0);
+  check("category subtotals + pesos left = the headline, to the cent", near(parts + S.pesos_left.usd, S.total_usd) && near(S.pesos_left.usd, 248.4 - L.cash_usd), parts + " + " + S.pesos_left.usd + " vs " + S.total_usd);
+  check("the refund keeps its own category (it is not refiled)", sqlite.prepare("SELECT category FROM transactions WHERE transaction_id = 'tx_fee_back'").get().category === null);
+  const before = sqlite.prepare("SELECT group_concat(updated_at) AS u FROM transactions WHERE transaction_id LIKE 'trip:%'").get().u;
+  await call(url, env);
+  check("loading again changes nothing", before === sqlite.prepare("SELECT group_concat(updated_at) AS u FROM transactions WHERE transaction_id LIKE 'trip:%'").get().u);
+
+  // The refund disappears (removed by the bank): the gross dollars are used again.
+  sqlite.prepare("UPDATE transactions SET removed = 1 WHERE transaction_id = 'tx_fee_back'").run();
+  const g2 = await call(url, env);
+  check("a refund that goes away puts the gross dollars back", g2.json.cash_ledger.refunds_usd === 0 && near(g2.json.cash_ledger.funded_usd, 252.4) && g2.json.cash_ledger.pool_rate === grossRate &&
+    near(g2.json.summary.total_usd, 300 + 252.4), JSON.stringify(g2.json.cash_ledger).slice(0, 300));
 }
 
 if (failures.length) {

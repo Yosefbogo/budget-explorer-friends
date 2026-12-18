@@ -40,6 +40,8 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       icon: <><path d="M5 4h14v12H9l-4 4z" /><path d="M8 8h8M8 12h5" /></> },
     { id: "ai-filing", title: "AI filing", subtitle: "Auto-filing and the monthly AI limit", kind: "settings",
       icon: <><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8Z" /><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9Z" /></> },
+    { id: "connect-ai", title: "Connect an AI", subtitle: "Ask about your budget in another app", kind: "settings",
+      icon: <path d="m10 13 4-4m-6 3-2 2a3 3 0 0 0 4 4l3-3m-2-6 3-3a3 3 0 0 1 4 4l-2 2" /> },
     { id: "ai-test", title: "AI test", subtitle: "How well would an AI file your charges?", kind: "page", slug: "ai-test",
       icon: <><circle cx="12" cy="12" r="9" /><path d="m9 12 2 2 4-4" /></> },
   ] },
@@ -161,6 +163,21 @@ function Group(props: { label: string; children: React.ReactNode }) {
       </div>
     </div>
   );
+}
+
+function ConnectAi() {
+  const url = window.location.origin + apiBase() + "/api/books/mcp";
+  const [message, setMessage] = useState("");
+  return <>
+    <p style={muted}>In your AI app, add a remote MCP server, paste this URL, and sign in with Cloudflare. Choose Streamable HTTP and OAuth if prompted.</p>
+    <input aria-label="MCP server URL" style={field} readOnly value={url} onFocus={e => e.currentTarget.select()} />
+    <button style={btn} type="button" onClick={async () => {
+      try { await navigator.clipboard.writeText(url); setMessage("URL copied"); }
+      catch { setMessage("Tap the URL above, then choose Copy."); }
+    }}>Copy server URL</button>
+    <span role="status">{message}</span>
+    <p style={muted}>Connected apps can read transactions (including notes), category totals, budgets and rules. Account balances stay private.</p>
+  </>;
 }
 
 // The old Accounts tab: net worth (hidden behind "Show net worth") and linked banks.
@@ -298,7 +315,7 @@ export default function SettingsPage() {
 
       <Group label="Money">
         <Collapsible divider={false} item={item("accounts")} open={!!open.accounts} onToggle={() => toggle("accounts")}>
-          <AccountsSection />
+          {open.accounts && <AccountsSection />}
         </Collapsible>
 
         <Collapsible divider={true} item={item("budget-start")} open={!!open["budget-start"]} onToggle={() => toggle("budget-start")}>
@@ -394,6 +411,9 @@ export default function SettingsPage() {
           <p style={{ ...muted, marginTop: 6 }}>Empty uses ${workerLimit}. When it's used up, Ask and auto-filing pause until the 1st.</p>
         </Collapsible>
 
+        <Collapsible divider={true} item={item("connect-ai")} open={!!open["connect-ai"]} onToggle={() => toggle("connect-ai")}>
+          {open["connect-ai"] && <ConnectAi />}
+        </Collapsible>
         <LinkRow item={item("ai-test")} divider={true} />
       </Group>
 

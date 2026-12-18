@@ -417,15 +417,20 @@ export async function tripMatchPoolState(db, trip, test) {
       CASE WHEN b.transaction_id IS NOT NULL AND b.removed = 0 AND b.amount > 0 THEN CAST(ROUND(b.amount * 100) AS INTEGER) ELSE f.usd_cents END AS usd_cents
     FROM trip_cash_funding f LEFT JOIN transactions b ON b.transaction_id = f.bank_id
     WHERE lower(trim(f.trip)) = ? AND f.test = ?`, [norm, t]);
+  // ATM fee refunds that came back for the linked withdrawals lower what the pesos cost.
+  const refunds = t ? {} : await tripMatchPoolRefunds(db, funding.filter((f) => f.bank_id).map((f) => f.bank_id));
+  for (const f of funding) f.refund_cents = f.bank_id ? Math.round((refunds[f.bank_id] || 0) * 100) : 0;
   const scope = t ? "t.removed = 0 AND t.trip_test = 1" : TRIP_MATCH_COUNTED + " AND COALESCE(t.trip_test, 0) = 0";
   const rows = await tripMatchRows(db, `SELECT t.transaction_id, t.account_id, t.amount, t.orig_amount, t.fx_rate FROM transactions t
     WHERE t.transaction_id LIKE 'trip:%' AND t.transaction_id NOT LIKE '%:in' AND t.account_id IN ${TRIP_MATCH_CASH_WALLETS}
       AND t.source = 'manual' AND t.orig_currency = 'COP' AND t.orig_amount IS NOT NULL
       AND lower(trim(t.category)) = ? AND ${scope}`, [norm]);
   const receivedCop = funding.reduce((n, f) => n + Number(f.cop), 0);
-  const usdCents = funding.reduce((n, f) => n + Number(f.usd_cents), 0);
+  const grossCents = funding.reduce((n, f) => n + Number(f.usd_cents), 0);
+  const refundCents = funding.reduce((n, f) => n + Number(f.refund_cents || 0), 0);
+  const usdCents = grossCents - refundCents;
   const spentCop = rows.reduce((n, r) => n + Number(r.orig_amount), 0);
-  return { funding, rows, received_cop: receivedCop, usd_cents: usdCents, rate: tripMatchPoolRate(receivedCop, usdCents),
+  return { funding, rows, received_cop: receivedCop, usd_cents: usdCents, gross_usd_cents: grossCents, refund_cents: refundCents, rate: tripMatchPoolRate(receivedCop, usdCents),
     spent_cop: spentCop, left_cop: receivedCop - spentCop, short_cop: Math.max(0, spentCop - receivedCop) };
 }
 
@@ -459,4 +464,35 @@ export async function tripMatchPoolReprice(db, opts) {
   }
   await tripMatchBatch(db, statements);
   return { pools, rows };
+}
+
+// ATM fee refunds (credits the bank paid back for a withdrawal's fee), by linked withdrawal id:
+// { [bank id]: dollars refunded }. The same rule the Trip page uses to show them on the ATM row
+// (tripMatchIsAtmRefund: same account, up to $20, from a day before to 5 days after), and each
+// credit counts for one withdrawal only. Reads only; the credit keeps its own category.
+export async function tripMatchPoolRefunds(db, bankIds) {
+  const out = {};
+  const ids = [...new Set((bankIds || []).filter(Boolean))];
+  if (!ids.length) return out;
+  const banks = await tripMatchRows(db, `SELECT transaction_id, account_id, date, authorized_date, amount, name, merchant_name, removed
+    FROM transactions WHERE transaction_id IN (SELECT value FROM json_each(?))`, [JSON.stringify(ids)]);
+  const live = banks.filter((b) => !b.removed).sort((a, b) => tripMatchBankDay(a).localeCompare(tripMatchBankDay(b)) || String(a.transaction_id).localeCompare(String(b.transaction_id)));
+  if (!live.length) return out;
+  const accounts = [...new Set(live.map((b) => b.account_id))];
+  const days = live.map((b) => tripMatchBankDay(b)).sort();
+  const credits = await tripMatchRows(db, `SELECT t.transaction_id, t.account_id, t.date, t.authorized_date, t.amount, t.name, t.merchant_name, t.plaid_category
+    FROM transactions t WHERE t.account_id IN (SELECT value FROM json_each(?)) AND t.amount < 0 AND t.amount >= -20 AND ${TRIP_MATCH_COUNTED}
+      AND COALESCE(t.authorized_date, t.date) >= ? AND COALESCE(t.authorized_date, t.date) <= ?
+    ORDER BY t.date, t.transaction_id`, [JSON.stringify(accounts), tripMatchShift(days[0], -1), tripMatchShift(days[days.length - 1], 5)]);
+  const used = new Set();
+  for (const b of live) {
+    let sum = 0;
+    for (const c of credits) {
+      if (used.has(c.transaction_id) || !tripMatchIsAtmRefund(c, b)) continue;
+      used.add(c.transaction_id);
+      sum += -Number(c.amount);
+    }
+    out[b.transaction_id] = Math.round(sum * 100) / 100;
+  }
+  return out;
 }

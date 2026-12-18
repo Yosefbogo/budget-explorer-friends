@@ -679,6 +679,7 @@ async function handleBooks(req, env, url) {
   try {
     await loadSiteSettings(env);
     if (path === "/api/books/settings" && method === "GET") return await getSiteSettings(req, env);
+    if (path === "/api/books/settings/income-sources" && method === "POST") return await addIncomeSource(req, env);
     if (path === "/api/books/settings" && method === "POST") return await postSiteSettings(req, env);
     if ((path === "/api/books" || path === "/api/books/meta") && method === "GET") return await getMeta(req, env);
     if (path === "/api/books/review" && method === "GET") return await getReview(req, env, auth.email);
@@ -1084,6 +1085,11 @@ async function getTransactions(req, url, env, email) {
   // (category counts ignore the category filter, and so on).
   const filters = [];
   const add = (key, sql, binds) => filters.push({ key, sql, binds: binds || [] });
+  if (q.has("transaction_id")) {
+    const id = asId(q.get("transaction_id"));
+    if (!id) return jsonRes({ error: "bad-input" }, 400);
+    add("", "t.transaction_id = ?", [id]);
+  }
   const from = isoDate(q.get("from") || "");
   const to = isoDate(q.get("to") || "");
   if (q.get("from") && !from) return jsonRes({ error: "bad-date" }, 400);
@@ -1157,6 +1163,12 @@ async function getTransactions(req, url, env, email) {
   // include_archived=1 adds archived rows to the list only. countedTxnFilters()
   // still drops them from Spent, Income, Net, and the facet queries.
   const includeArchived = q.get("include_archived") === "1" && hasCol(tCols, "archived");
+  if (q.has("income_source")) {
+    const source = asText(q.get("income_source"), 120);
+    if (!source) return jsonRes({ error: "bad-income-source" }, 400);
+    if (!tCols.has("income_source") || !tCols.has("category")) add("", "0 = 1");
+    else add("", "t.category = 'Income' AND TRIM(t.income_source) = ? COLLATE NOCASE", [source]);
+  }
   const cats = q.getAll("category").map((c) => (c || "").trim()).filter(Boolean).slice(0, 30);
   if (cats.length && tCols.has("category")) add("category", "t.category IN (" + cats.map(() => "?").join(", ") + ")", cats);
   const accts = q.getAll("account_id").map((c) => (c || "").trim()).filter(Boolean).slice(0, 30);

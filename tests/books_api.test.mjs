@@ -417,6 +417,17 @@ check("skipped card leaves the queue", !(afterSkip.json.transactions || []).some
 const found = await call("/api/books/transactions?q=transit&min=1&max=10", env, { token: TOKEN });
 check("transactions search and amount filter", found.status === 200 && found.json.transactions.length === 1 && found.json.transactions[0].transaction_id === "tx_transit");
 
+// Email links must select only the exact id, never grant access or change data.
+const emailLink = "/api/books/transactions?transaction_id=tx_market&include_internal=1";
+const exactEmail = await call(emailLink, env, { token: TOKEN });
+check("email link returns exactly one transaction", exactEmail.status === 200 && exactEmail.json.transactions.length === 1 && exactEmail.json.transactions[0].transaction_id === "tx_market");
+const noEmailAuth = await call(emailLink, env);
+check("email link still requires Access", noEmailAuth.status === 403 || noEmailAuth.status === 401);
+const missingEmail = await call("/api/books/transactions?transaction_id=tx_hidden", env, { token: TOKEN });
+check("email link cannot reveal removed transactions", missingEmail.status === 200 && missingEmail.json.transactions.length === 0);
+const injectionEmail = await call("/api/books/transactions?transaction_id=" + encodeURIComponent("' OR 1=1 --"), env, { token: TOKEN });
+check("email transaction ID is a bound exact match", injectionEmail.status === 200 && injectionEmail.json.transactions.length === 0);
+
 const arch = freshDb(FULL_SQL);
 arch.sqlite.exec(`
   ALTER TABLE transactions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
@@ -2520,6 +2531,64 @@ check("Archive has an Access-protected live shell and API", archiveShell.status 
   const bad = await post({ id: "x", dismissed: true });
   const missing = await post({ id: 99999, dismissed: true });
   check("dismiss refuses bad input and an unknown receipt", bad.status === 400 && missing.status === 404);
+}
+
+// MCP has its own Access audience. Its credentials cannot be used on normal
+// APIs, including on installations where the browser audience is optional.
+{
+  const env = { ...p2Env, MCP_AUD: "test-connector-audience" };
+  const token = signJwt({ iss: "https://example.cloudflareaccess.com", aud: env.MCP_AUD,
+    exp: Math.floor(Date.now() / 1000) + 600, email: "reader@example.com" });
+  const path = "/budget/api/books/mcp";
+  const rpc = (method, params, headers) => call(path, env, { method: "POST", token, headers,
+    body: { jsonrpc: "2.0", id: 1, method, params } });
+  check("MCP requires separate Access sign-in", (await call(path, env)).status === 403 &&
+    (await call(path, env, { token: TOKEN })).status === 403 &&
+    (await call(path, { ...env, MCP_AUD: "" }, { token })).status === 403);
+  for (const siteAud of [ACCESS.POLICY_AUD, ""]) {
+    check("MCP credentials cannot edit books", (await call("/budget/api/books/transactions/update",
+      { ...env, POLICY_AUD: siteAud }, { method: "POST", token, body: {} })).status === 403);
+  }
+  const hello = await rpc("initialize", { protocolVersion: "2025-06-18" });
+  check("MCP negotiates its protocol", hello.json?.result?.protocolVersion === "2025-06-18");
+  const listed = (await rpc("tools/list")).json.result.tools;
+  check("MCP offers only queries", listed.length === 7 && listed.every(t => t.annotations.readOnlyHint));
+  const result = await rpc("tools/call", { name: "get_totals", arguments: { from: "2026-11-01", to: "2026-11-30" } });
+  check("MCP returns calculated budget totals", !result.json.result.isError &&
+    typeof JSON.parse(result.json.result.content[0].text).spent === "string");
+  const sourcePath = "/api/books/settings/income-sources";
+  const create = (name) => call(sourcePath, env, { method: "POST", token: TOKEN, body: { name } });
+  check("MCP cannot create sources", (await call(sourcePath, env, { method: "POST", token, body: { name: "Demo Studio" } })).status === 403);
+  const added = await create("  Demo Studio  ");
+  const repeated = await create("demo studio");
+  check("Picker persists a trimmed household source and reuses its spelling", added.json.name === "Demo Studio" &&
+    repeated.json.name === added.json.name && JSON.parse(await env.BX_PREFS.get("site_settings")).income_sources.filter(n => n === added.json.name).length === 1);
+  check("Picker rejects a blank source", (await create(" ")).status === 400);
+  const query = async (name, args = {}) => {
+    const res = await rpc("tools/call", { name, arguments: args });
+    return JSON.parse(res.json.result.content[0].text);
+  };
+  const catalog = await query("list_categories_and_accounts");
+  check("MCP discovers a source created in the picker", catalog.income_sources.includes(added.json.name));
+  const sourceDb = freshDb(MONEY_SQL);
+  sourceDb.sqlite.exec("ALTER TABLE transactions ADD COLUMN income_source TEXT");
+  sourceDb.sqlite.exec("UPDATE transactions SET category='Income', income_source='Demo Studio' WHERE transaction_id='m_salary'");
+  env.DB = sourceDb.db;
+  const dates = { from: "2026-11-01", to: "2026-11-30" };
+  const bySource = { ...dates, income_source: "demo studio" };
+  const hits = await query("search_transactions", bySource);
+  check("MCP searches the filed source independently of transaction text", hits.total_matching === 1 &&
+    hits.transactions[0].income_source === "Demo Studio" && hits.transactions[0].ref === "m_salary");
+  check("MCP calculates income for an exact source", (await query("get_totals", bySource)).income === "$3,000.00" &&
+    (await query("get_totals", { ...dates, income_source: "Studio" })).income === "$0.00");
+  for (const name of ["propose_category_change", "accounts_and_net_worth", "transactions/update"]) {
+    check("MCP refuses " + name, (await rpc("tools/call", { name })).json.error?.code === -32602);
+  }
+  check("MCP checks input types", (await rpc("tools/call", { name: "search_transactions",
+    arguments: { categories: "invalid" } })).json.error?.code === -32602);
+  check("MCP rejects other origins", (await rpc("ping", {}, { Origin: "https://other.example" })).status === 403);
+  check("MCP acknowledges notifications", (await call(path, env, { method: "POST", token,
+    body: { jsonrpc: "2.0", method: "notifications/initialized" } })).status === 202);
 }
 
 if (failures.length) {

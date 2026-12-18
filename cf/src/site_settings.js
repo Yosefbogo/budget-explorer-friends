@@ -134,6 +134,26 @@ async function postSiteSettings(req, env) {
   return jsonRes({ ok: true, settings: value });
 }
 
+// Add just the selected source to the household settings. Repeating the action
+// reuses its saved spelling, including when the transaction save is retried.
+async function addIncomeSource(req, env) {
+  if (!env.BX_PREFS) return jsonRes({ error: "source-storage-unavailable" }, 503);
+  const body = await readJsonBody(req);
+  if (body.error) return jsonRes({ error: body.error }, 400);
+  const name = asText(body.value?.name, 40);
+  if (!name || /[\u0000-\u001f\u007f]/.test(name)) return jsonRes({ error: "invalid-source-name" }, 400);
+  const saved = JSON.parse(await env.BX_PREFS.get(SITE_SETTINGS_KEY) || "null");
+  const settings = siteSettingsMerge(saved);
+  const existing = settings.income_sources.find(x => x.toLowerCase() === name.toLowerCase());
+  if (!existing) {
+    if (settings.income_sources.length >= 30) return jsonRes({ error: "income-source-limit" }, 400);
+    settings.income_sources = [...settings.income_sources, name];
+    await env.BX_PREFS.put(SITE_SETTINGS_KEY, JSON.stringify({ ...saved, income_sources: settings.income_sources }));
+  }
+  siteSettingsCaches.set(env.BX_PREFS, { at: Date.now(), value: settings });
+  return jsonRes({ name: existing || name, settings });
+}
+
 // Ask's engine switcher: saves only ai_engine, keeping every other setting as saved.
 async function postAiEngine(req, env) {
   const again = await requireBooksUser(req, env);
