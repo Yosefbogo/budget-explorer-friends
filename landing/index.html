@@ -142,6 +142,7 @@
   .step-body ol, .step-body ul { margin: 0; padding-left: 20px; }
   .step-body li { margin: 6px 0; }
   .step-body p { margin: 8px 0; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; background: var(--surface2); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
   .callout { background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; font-size: 15px; margin: 12px 0 0; }
   .warn { background: color-mix(in srgb, var(--cf) 14%, var(--surface)); }
   .step-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
@@ -186,7 +187,7 @@
     <nav>
       <a href="#features" class="hide-sm">Features</a>
       <a href="#privacy" class="hide-sm">Privacy</a>
-      <a href="#setup">Set it up</a>
+      <a href="#before">Set it up</a>
     </nav>
   </div>
 </header>
@@ -194,17 +195,14 @@
 <main>
   <div class="wrap hero">
     <div>
-      <span class="eyebrow">Free · Private · Yours</span>
+      <span class="eyebrow">A setup guide · Free · Private</span>
       <h1>Your own budget app.<br>Your bank data stays yours.</h1>
-      <p class="lede"><span data-app-name></span> connects to your banks, sorts every charge into categories, and shows where your money goes. It runs in <b>your own</b> free Cloudflare account, so nobody else can see your money, not even the person who made it.</p>
+      <p class="lede"><span data-app-name></span> connects to your banks, sorts every charge into categories, and shows where your money goes. This page walks you through making <b>your own copy</b>. It runs in your own free Cloudflare account at its own web address, so nobody else can see your money, not even the person who made it.</p>
       <div class="cta">
-        <a class="btn cf" data-deploy href="#">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19h11.5Z"/></svg>
-          Deploy to Cloudflare
-        </a>
-        <a class="btn ghost" href="#setup">How to set it up</a>
+        <a class="btn cf" href="#before">Start setup</a>
+        <a class="btn ghost" href="#features">What it does</a>
       </div>
-      <p class="fine">About 45 minutes, once. No coding. A computer is easier, but a phone works.</p>
+      <p class="fine">About 45 minutes of setup, once, on a computer. Email codes and Plaid's checks can make it take longer. No coding.</p>
     </div>
 
     <div class="phone" aria-label="Example of the app with made-up numbers">
@@ -243,6 +241,8 @@
         <div class="card"><h3>Your account, your data</h3><p>The app and its database live in your own Cloudflare account. The person who shared it has no way in.</p></div>
         <div class="card"><h3>Bank passwords go to your bank</h3><p>You sign in through Plaid's secure window, the same one big banking apps use. The app never sees your password.</p></div>
         <div class="card"><h3>Locked to your email</h3><p>Only the email addresses you choose can open your site. Everyone else gets a locked page.</p></div>
+        <div class="card"><h3>Updates are your choice</h3><p>Your copy installs new versions from the person who shared it once a week. That code runs next to your bank data, so keep updates on only if you trust them. You can turn them off.</p></div>
+        <div class="card"><h3>Ask uses Cloudflare's AI</h3><p>When you use Ask, your question and the spending it needs go to Cloudflare's AI in your own Cloudflare account. Nothing goes to the person who shared this.</p></div>
       </div>
     </div>
   </section>
@@ -250,31 +250,45 @@
   <section id="cost">
     <div class="wrap">
       <h2>What it costs</h2>
-      <p class="sec-lede">Nothing, for one household.</p>
+      <p class="sec-lede">Nothing, for one household. Cloudflare may ask for a card when you turn on the free sign-in lock in step 5; the free plan isn't charged.</p>
       <table class="cost">
         <thead><tr><th>Service</th><th>What it's for</th><th>Cost</th></tr></thead>
         <tbody>
           <tr><td>GitHub</td><td>Keeps your copy of the app</td><td>Free</td></tr>
           <tr><td>Cloudflare</td><td>Runs your website and stores your data</td><td>Free</td></tr>
-          <tr><td>Plaid</td><td>Connects to your banks. Free for up to 10 bank logins, for life.</td><td>Free</td></tr>
+          <tr><td>Plaid</td><td>Connects to your banks. Pretend banks are always free. Plaid's free trial (US and Canada) covers up to 10 real bank logins in total; removing one doesn't give it back.</td><td>Free</td></tr>
         </tbody>
       </table>
+    </div>
+  </section>
+
+  <section id="before">
+    <div class="wrap">
+      <h2>Before you start</h2>
+      <p class="sec-lede">You'll make three free accounts. If you already have one, just sign in.</p>
+      <div class="privacy">
+        <div class="card"><h3>An email you can open now</h3><p>GitHub, Cloudflare and Plaid each email you codes or links while you set up.</p></div>
+        <div class="card"><h3>A phone with an authenticator app</h3><p>Plaid needs two-step sign-in before it shows your keys. Google Authenticator or any similar app works.</p></div>
+        <div class="card"><h3>Pretend bank first</h3><p>We suggest starting with Plaid's pretend bank. You can switch to your real banks later.</p></div>
+      </div>
     </div>
   </section>
 
   <section id="setup">
     <div class="wrap">
       <h2>Set it up</h2>
-      <p class="sec-lede">Six steps. Tick each one off as you go; this page remembers where you are.</p>
+      <p class="sec-lede">Six steps. The <b>Done</b> boxes are your own checklist: this page remembers what you ticked on this device, but it can't check your accounts.</p>
       <div class="progress"><span id="progress-text">0 of 6 done</span><div class="track"><i id="progress-bar"></i></div></div>
 
       <ol class="steps">
         <li class="step" data-step="1">
           <div class="step-head"><div class="num">1</div><div><h3>Make a GitHub account</h3><div class="time">2 minutes</div></div></div>
           <div class="step-body">
-            <p>GitHub keeps your copy of the app. You won't need to open any code.</p>
+            <p>GitHub keeps your copy of the app. You won't need to open any code. Already have an account? Just sign in.</p>
+            <p>GitHub emails you a code when you sign up, and may email <b>another</b> code the first time you sign in on a new computer. That's normal.</p>
             <div class="step-actions">
-              <a class="btn ghost" href="https://github.com/signup" target="_blank" rel="noopener">Open GitHub sign-up</a>
+              <a class="btn ghost" href="https://github.com/signup" target="_blank" rel="noopener">GitHub sign-up</a>
+              <a class="btn ghost" href="https://github.com/login" target="_blank" rel="noopener">Sign in</a>
               <label class="check"><input type="checkbox"> Done</label>
             </div>
           </div>
@@ -283,22 +297,29 @@
         <li class="step" data-step="2">
           <div class="step-head"><div class="num">2</div><div><h3>Make a Cloudflare account</h3><div class="time">2 minutes</div></div></div>
           <div class="step-body">
-            <p>Cloudflare runs your website. Confirm your email when they send it, and pick the <b>Free</b> plan if asked.</p>
+            <p>Cloudflare runs your website. Already have an account? Just sign in.</p>
+            <ol>
+              <li>Sign up with your email and a password. You may see a quick “are you human” check.</li>
+              <li>Open the email from Cloudflare and tap the link to confirm, then go back to the dashboard. The first load can be slow.</li>
+              <li>If it asks you to pick a plan, pick <b>Free</b>.</li>
+            </ol>
             <div class="step-actions">
-              <a class="btn ghost" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Open Cloudflare sign-up</a>
+              <a class="btn ghost" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare sign-up</a>
               <label class="check"><input type="checkbox"> Done</label>
             </div>
           </div>
         </li>
 
         <li class="step" data-step="3">
-          <div class="step-head"><div class="num">3</div><div><h3>Get your Plaid keys</h3><div class="time">10 minutes, plus Plaid's approval</div></div></div>
+          <div class="step-head"><div class="num">3</div><div><h3>Get your Plaid keys</h3><div class="time">10 minutes</div></div></div>
           <div class="step-body">
             <ol>
-              <li>Make a Plaid account.</li>
-              <li>On the Plaid home page, tap <b>Try for free</b> in the <b>Free trial</b> box. Say it's <b>a personal budgeting app for my own household</b>.</li>
-              <li>Open the keys page and keep it open. You'll copy the <b>client_id</b> and the <b>Production</b> secret in step 4.</li>
+              <li>On Plaid's sign-up page, choose <b>Personal use</b> and type your email. Then fill in your name, country and a password (at least 9 characters, with a capital letter and a number). You may see an “are you human” check.</li>
+              <li>Open the email from Plaid and tap the link to confirm.</li>
+              <li>Open the <b>keys page</b>. Plaid first asks you to turn on two-step sign-in: tap <b>Set up two-factor authentication</b> → <b>Authentication app</b> → <b>Enable</b>, type the code Plaid emails you, scan the picture with your authenticator app, and type the code it shows. <b>Save the recovery code</b> somewhere safe, then tap <b>Done</b>.</li>
+              <li>Open the keys page again and keep it open. In step 4 you'll copy the <b>client_id</b> and the <b>Sandbox</b> secret (pretend banks).</li>
             </ol>
+            <p class="callout">Real banks come later. When you're ready, tap <b>Try for free</b> in the <b>Free trial</b> box on Plaid's home page and say it's <b>a personal budgeting app for my own household</b>. After Plaid approves it, you'll use the <b>Production</b> secret instead. The written guide shows how to switch.</p>
             <p class="callout warn">Your Plaid keys work like a password. Never send them to anyone, including the person who shared this.</p>
             <div class="step-actions">
               <a class="btn ghost" href="https://dashboard.plaid.com/signup" target="_blank" rel="noopener">Plaid sign-up</a>
@@ -311,17 +332,20 @@
         <li class="step" data-step="4">
           <div class="step-head"><div class="num">4</div><div><h3>Press the Deploy button</h3><div class="time">5 minutes</div></div></div>
           <div class="step-body">
-            <p>This makes your own copy of the app and puts it online. On the setup page:</p>
+            <p>This makes your own copy of the app and puts it online. Tap the button below, sign in to Cloudflare, and fill in the setup page:</p>
             <ol>
-              <li><b>Git account:</b> tap <b>New GitHub connection</b> and allow it.</li>
+              <li><b>Git account:</b> tap <b>New GitHub connection</b> and allow it. Your GitHub name should then show in this box.</li>
               <li>Tick <b>Create private Git repository</b>.</li>
               <li>There are <b>two</b> “Name your KV namespace” boxes. Give them different names:
                 <div class="copyrow"><span class="lbl">First one</span><button class="copy" data-copy="budget-explorer-prefs"></button></div>
                 <div class="copyrow"><span class="lbl">Second one</span><button class="copy" data-copy="budget-explorer-sync"></button></div>
               </li>
-              <li>Leave the project name, the database, and the commands as they are.</li>
-              <li><b>PLAID_CLIENT_ID</b>: your client_id. <b>PLAID_SECRET</b>: your Production secret.</li>
-              <li>Leave <b>Preview builds</b> and <b>Protect with Cloudflare Access</b> off. Tap <b>Deploy</b>.</li>
+              <li>Leave the project name, the D1 database (<code>budget-db</code>, where your transactions are kept), and the commands as they are. The two KV stores hold your settings and sync status.</li>
+              <li><b>PLAID_CLIENT_ID</b>: your client_id. <b>PLAID_SECRET</b>: your <b>Sandbox</b> secret, even if the hint says Production.</li>
+              <li><b>PLAID_ENV</b>:
+                <div class="copyrow"><span class="lbl">For pretend banks</span><button class="copy" data-copy="sandbox"></button></div>
+              </li>
+              <li>If <b>Enable Preview builds</b> is on, turn it off. Leave <b>Protect with Cloudflare Access</b> off. Tap <b>Deploy</b>.</li>
               <li>Wait 3 to 5 minutes for the green check. Save the address that ends in <b>.workers.dev</b>. That's your site.</li>
             </ol>
             <div class="step-actions">
@@ -334,7 +358,7 @@
         <li class="step" data-step="5">
           <div class="step-head"><div class="num">5</div><div><h3>Lock it to your email</h3><div class="time">10 minutes</div></div></div>
           <div class="step-body">
-            <p>Until you do this, your site shows a “Locked” page. That's on purpose.</p>
+            <p>Right after step 4 your site shows a “Locked” page. That's on purpose: nothing works until you lock it to your email. Cloudflare may ask for a card to start its free sign-in plan; the free plan isn't charged.</p>
             <ol>
               <li>In Cloudflare: <b>Workers &amp; Pages</b> → your app → <b>Settings</b> → <b>Domains &amp; Routes</b>.</li>
               <li>Next to the <b>workers.dev</b> address, tap <b>⋯</b> → <b>Enable Cloudflare Access</b>. If asked, pick a team name and the <b>Free</b> plan.</li>
@@ -354,11 +378,15 @@
           <div class="step-head"><div class="num">6</div><div><h3>Open it and connect a bank</h3><div class="time">5 minutes per bank</div></div></div>
           <div class="step-body">
             <ol>
-              <li>Open your <b>.workers.dev</b> address and sign in with the code Cloudflare emails you.</li>
-              <li><b>Settings</b> → <b>Accounts</b> → <b>+ Link a new bank</b>. Sign in through your bank's own window.</li>
+              <li>Open your <b>.workers.dev</b> address and sign in with the code Cloudflare emails you. No code? Check spam, and check the email is on the list from step 5.</li>
+              <li><b>Settings</b> → <b>Accounts</b> → <b>+ Link a new bank</b>. With pretend banks, pick any bank and sign in with
+                <div class="copyrow"><span class="lbl">Username</span><button class="copy" data-copy="user_good"></button></div>
+                <div class="copyrow"><span class="lbl">Password</span><button class="copy" data-copy="pass_good"></button></div>
+              </li>
+              <li>Wait a minute, then tap <b>Sync now</b> in <b>Settings</b> → <b>Accounts</b> and open <b>Transactions</b>. You should see pretend charges. If it's empty, wait a few minutes and sync again.</li>
               <li>In <b>Settings</b>, add your categories, income sources and a budget start date.</li>
             </ol>
-            <p class="callout">On your phone: open your site in Chrome, tap <b>⋮</b> → <b>Add to Home screen</b>. It opens like an app.</p>
+            <p class="callout">Add it to your phone's home screen: on Android in Chrome, tap <b>⋮</b> → <b>Add to Home screen</b>. On iPhone in Safari, tap <b>Share</b> → <b>Add to Home Screen</b>.</p>
             <div class="step-actions"><label class="check"><input type="checkbox"> Done</label></div>
           </div>
         </li>
@@ -372,10 +400,10 @@
     <div class="wrap">
       <h2>Questions</h2>
       <details class="faq"><summary>Can the person who shared this see my money?</summary><p>No. Your copy runs in your own Cloudflare account, with your own database and your own Plaid keys. They have no login to any of it.</p></details>
-      <details class="faq"><summary>How do updates work?</summary><p>Your copy checks for a new version every Monday and updates itself. Your data and settings stay. You can turn automatic updates off in your GitHub copy (Actions → Update → Disable workflow) and update by hand instead.</p></details>
-      <details class="faq"><summary>Can I try it without connecting a real bank?</summary><p>Yes. Plaid gives free test keys with pretend banks. The written guide has a short “Trying it without a real bank” section.</p></details>
+      <details class="faq"><summary>How do updates work?</summary><p>Your copy checks for a new version every Monday and updates itself. Your data and settings stay. You can turn automatic updates off in your GitHub copy (Actions → Update Budget Explorer → ⋯ → Disable workflow) and update by hand instead.</p></details>
+      <details class="faq"><summary>Can I try it without connecting a real bank?</summary><p>Yes, and we suggest it. Steps 3 to 6 use Plaid's pretend banks. To switch to real banks later, see “Switching to your real banks” in the written guide. Pretend transactions stay until you archive them in Settings.</p></details>
       <details class="faq"><summary>What if my bank says “sign in again”?</summary><p>In Settings → Accounts, tap Reconnect on that bank. Don't remove it and add it again: Plaid's free plan counts every new connection, even removed ones.</p></details>
-      <details class="faq"><summary>How do I delete everything?</summary><p>In Cloudflare, delete the app (Workers &amp; Pages) and the database (Storage &amp; Databases → D1). Then delete your Plaid account and your GitHub copy.</p></details>
+      <details class="faq"><summary>How do I delete everything?</summary><p>Delete only what this app made, not whole accounts you may use for other things. In Cloudflare: the app (Workers &amp; Pages → budget-explorer), the D1 database <code>budget-db</code>, the two KV stores <code>budget-explorer-prefs</code> and <code>budget-explorer-sync</code>, and the Access application for your site (Zero Trust → Access → Applications). In GitHub: your copy of the app. In Plaid: remove your banks, or close the account if you made it only for this.</p></details>
     </div>
   </section>
 
@@ -383,9 +411,9 @@
     <div class="wrap">
       <div class="final">
         <h2>Ready?</h2>
-        <p class="sec-lede" style="margin:0 auto 22px">Start with steps 1 to 3, then press the button.</p>
+        <p class="sec-lede" style="margin:0 auto 22px">Start with step 1. The Deploy button is in step 4.</p>
         <div class="cta">
-          <a class="btn cf" data-deploy href="#">Deploy to Cloudflare</a>
+          <a class="btn cf" href="#before">Start setup</a>
           <a class="btn ghost" data-repo href="#">See the code on GitHub</a>
         </div>
       </div>

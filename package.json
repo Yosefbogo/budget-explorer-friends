@@ -24,7 +24,10 @@
         "description": "Your **client_id** from the Plaid dashboard: [Developers → Keys](https://dashboard.plaid.com/developers/keys)."
       },
       "PLAID_SECRET": {
-        "description": "Your **Production** secret from the same Plaid page. Keep it private."
+        "description": "Your Plaid secret from the same page: the **Sandbox** secret for pretend banks (start here), or the **Production** secret for real banks. Keep it private."
+      },
+      "PLAID_ENV": {
+        "description": "Type **sandbox** to start with Plaid's pretend banks. To use real banks later, change it to **production**."
       }
     }
   }

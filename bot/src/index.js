@@ -205,15 +205,21 @@ async function sha256Hex(bytes) {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// PLAID_ENV=sandbox tries everything with Plaid's test banks (user_good / pass_good).
+// It may arrive as a secret typed into a form, so spaces and capitals are ignored.
+function plaidSandbox(env) {
+  return String(env.PLAID_ENV || "").trim().toLowerCase() === "sandbox";
+}
+
 async function plaid(env, mode, path, body) {
-  // PLAID_ENV=sandbox tries everything with Plaid's test banks (user_good / pass_good).
-  const host = env.PLAID_ENV === "sandbox" ? HOSTS.sandbox : HOSTS[mode];
+  const sandbox = plaidSandbox(env);
+  const host = sandbox ? HOSTS.sandbox : HOSTS[mode];
   const res = await fetch(host + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       client_id: env.PLAID_CLIENT_ID,
-      secret: mode === "production" && env.PLAID_ENV !== "sandbox" ? env.PLAID_SECRET_PROD : env.PLAID_SECRET,
+      secret: mode === "production" && !sandbox ? env.PLAID_SECRET_PROD : env.PLAID_SECRET,
       ...body,
     }),
   });

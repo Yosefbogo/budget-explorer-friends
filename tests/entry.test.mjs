@@ -67,6 +67,12 @@ check("the single PLAID_SECRET is used, on Plaid production", sent && sent.body.
 await call("/api/books/banks/link-token", { ...env, PLAID_ENV: "sandbox" }, { method: "POST", headers: { "Content-Type": "application/json", Origin: SITE }, body: "{}" });
 check("PLAID_ENV=sandbox uses Plaid's sandbox", plaidCalls.at(-1).url.startsWith("https://sandbox.plaid.com/"), plaidCalls.at(-1).url);
 
+await call("/api/books/banks/link-token", { ...env, PLAID_ENV: " Sandbox\n" }, { method: "POST", headers: { "Content-Type": "application/json", Origin: SITE }, body: "{}" });
+check("PLAID_ENV typed with a capital and spaces still means sandbox", plaidCalls.at(-1).url.startsWith("https://sandbox.plaid.com/") && plaidCalls.at(-1).body.secret === "secret-test-not-real", plaidCalls.at(-1).url);
+
+await call("/api/books/banks/link-token", { ...env, PLAID_ENV: "production" }, { method: "POST", headers: { "Content-Type": "application/json", Origin: SITE }, body: "{}" });
+check("PLAID_ENV=production uses Plaid production", plaidCalls.at(-1).url.startsWith("https://production.plaid.com/"), plaidCalls.at(-1).url);
+
 const noKeys = await call("/api/books/banks/link-token", { ...env, PLAID_SECRET: "" }, { method: "POST", headers: { "Content-Type": "application/json", Origin: SITE }, body: "{}" });
 check("a missing Plaid secret names the fix", (await noKeys.text()).includes("PLAID_SECRET"));
 

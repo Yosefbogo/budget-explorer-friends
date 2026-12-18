@@ -14,12 +14,21 @@ You don't need to know anything about code. You will only tap buttons, copy, and
 
 ## Before you start
 
-**Time:** about 45 minutes, once. A computer is easier than a phone for setup.
+**Time:** about 45 minutes of setup, once. Use a computer. Email codes and Plaid's checks
+can make it take longer.
 
 **You need:**
-- an email address
-- your online banking usernames and passwords (you type these only into your bank's own
-  secure window, never into this site)
+- an email address you can open right now (GitHub, Cloudflare and Plaid all email you
+  codes or links)
+- a phone with an authenticator app, such as Google Authenticator (Plaid needs it)
+- later, for real banks: your online banking usernames and passwords (you type these only
+  into your bank's own secure window, never into this site)
+
+**We suggest starting with pretend banks.** Plaid's "Sandbox" gives you a fake bank so
+you can see everything work first. "Switching to your real banks" near the end shows how
+to move over.
+
+If you already have a GitHub, Cloudflare or Plaid account, sign in instead of signing up.
 
 **Cost:**
 
@@ -27,10 +36,13 @@ You don't need to know anything about code. You will only tap buttons, copy, and
 |---|---|---|
 | GitHub | Keeps your copy of the app | Free |
 | Cloudflare | Runs the website and stores your data | Free |
-| Plaid | Connects to your banks safely | Free for up to 10 bank logins |
+| Plaid | Connects to your banks safely | Pretend banks: free. Real banks: Plaid's free trial (US and Canada) |
 
-Plaid's free plan counts **every bank login you ever connect, even ones you later
-remove.** Only connect banks you really use.
+Cloudflare may ask for a card when you turn on its free sign-in lock in Step 5. The free
+plan isn't charged.
+
+Plaid's free trial allows up to 10 real bank logins in total, and **removing a login
+doesn't give it back.** Only connect banks you really use.
 
 **Keep these private:** the Plaid keys you'll copy in Step 3 work like a password.
 Never post them, text them, or send them to anyone, including the person who shared
@@ -40,17 +52,21 @@ this with you.
 
 ## Step 1: Make a GitHub account
 
-1. Go to **https://github.com/signup**.
+1. Go to **https://github.com/signup** (or **https://github.com/login** if you already
+   have an account).
 2. Type your email, make a password, and pick a username.
 3. Type in the code GitHub emails you.
+4. GitHub may email **another** code the first time you sign in on a new computer. That's
+   normal; type it in.
 
 Done. You won't need to open any code.
 
 ## Step 2: Make a Cloudflare account
 
 1. Go to **https://dash.cloudflare.com/sign-up**.
-2. Type your email and make a password.
-3. Open the email from Cloudflare and tap the link to confirm.
+2. Type your email and make a password. You may see a quick "are you human" check.
+3. Open the email from Cloudflare and tap the link to confirm, then go back to the
+   dashboard. The first load can be slow.
 4. If it asks you to pick a plan, pick **Free**.
 
 ## Step 3: Get your Plaid keys
@@ -58,18 +74,25 @@ Done. You won't need to open any code.
 Plaid is the company that banking apps use to connect to banks. You need your own
 Plaid account.
 
-1. Go to **https://dashboard.plaid.com/signup** and make an account.
-2. A new account can only use pretend banks ("Sandbox"). To connect your real banks, tap
-   **Try for free** in the **Free trial** box on the Plaid home page. It gives you 10 bank
-   connections for free.
-3. Plaid asks a few questions. Say it's **a personal budgeting app for my own household**,
-   only for you. Answer the rest honestly.
-4. Go to **https://dashboard.plaid.com/developers/keys**.
-5. Keep this page open. In Step 4 you'll copy two things from it:
+1. Go to **https://dashboard.plaid.com/signup**. Choose **Personal use** and type your
+   email.
+2. Fill in your name, country and a password (at least 9 characters, with a capital
+   letter and a number). You may see an "are you human" check.
+3. Open the email from Plaid and tap the link to confirm.
+4. Go to **https://dashboard.plaid.com/developers/keys**. Plaid first asks you to turn on
+   two-step sign-in:
+   1. Tap **Set up two-factor authentication**, then **Authentication app**, then
+      **Enable**.
+   2. Type the code Plaid emails you.
+   3. Scan the picture with your authenticator app (or type the setup key into it), then
+      type the code the app shows.
+   4. **Save the recovery code** somewhere safe (a password manager is best). Tap **Done**.
+5. Open **https://dashboard.plaid.com/developers/keys** again. Keep this page open. In
+   Step 4 you'll copy two things from it:
    - **client_id**
-   - **Production secret** (if there's no Production secret yet, Plaid hasn't finished
-     the free trial setup; wait for their email, or try the app first with pretend banks:
-     see "Trying it without a real bank" near the end)
+   - the **Sandbox** secret (pretend banks)
+
+You don't need Plaid's free trial yet. That's for real banks, later.
 
 ## Step 4: Press the button
 
@@ -79,19 +102,22 @@ Plaid account.
 2. You'll see **Set up your application**. Fill it in from top to bottom:
    - **Git account:** tap **New GitHub connection**, sign in to GitHub, and tap
      **Authorize** (or **Install**). This lets Cloudflare make your own copy of the app
-     in your GitHub account.
+     in your GitHub account. Your GitHub name should then show in this box.
    - **Create private Git repository:** tick this box.
    - **Project name:** leave `budget-explorer`.
-   - **KV namespace (there are two):** leave both on **+ Create new**, but give them
+   - **KV namespace (there are two; they hold your settings and sync status):** leave both on **+ Create new**, but give them
      **different names**, or the deploy fails:
      - first one: `budget-explorer-prefs`
      - second one: `budget-explorer-sync`
-   - **D1 database:** leave **+ Create new** and the name `budget-db`. Leave **Database
+   - **D1 database** (where your transactions are kept): leave **+ Create new** and the
+     name `budget-db`. Leave **Database
      location hint** and **Enable read replication** as they are.
    - **PLAID_CLIENT_ID:** paste the **client_id** from Step 3.
-   - **PLAID_SECRET:** paste the **Production secret** from Step 3.
+   - **PLAID_SECRET:** paste the **Sandbox** secret from Step 3, even if the hint
+     mentions Production.
+   - **PLAID_ENV:** type `sandbox`.
    - **Build command**, **Deploy command**, **Preview command:** leave them as they are.
-   - **Enable Preview builds:** leave off.
+   - **Enable Preview builds:** if it's on, turn it off.
    - **Protect with Cloudflare Access:** leave off for now. Step 5 does this.
    - **Advanced settings:** don't change anything.
 3. Tap **Deploy**.
@@ -109,8 +135,8 @@ If the green check doesn't come, see "The deploy in Step 4 failed" near the end.
 
 ## Step 5: Lock the site so only you can open it
 
-Your site won't show any money data until you do this step. It will show a "locked"
-page instead. That's on purpose.
+Right after Step 4 your site shows a "Locked" page instead of any money data. That's on
+purpose: it stays locked until you finish this step.
 
 1. Go to **https://dash.cloudflare.com** and open **Workers & Pages**.
 2. Tap your app (it's called **budget-explorer** unless you changed the name).
@@ -118,7 +144,8 @@ page instead. That's on purpose.
 4. Next to the **workers.dev** address, tap the **⋯** menu, then **Enable Cloudflare
    Access** (the wording may be slightly different).
 5. If it asks for a team name, type any short name (for example your last name) and pick
-   the **Free** plan. It may ask for a card to confirm the free plan; you won't be charged.
+   the **Free** plan. It may ask for a card to confirm the free plan; the free plan isn't
+   charged.
 6. When Access is on, tap **Manage Cloudflare Access**. You'll see two values. Copy them:
    - the **team domain** (it ends in `.cloudflareaccess.com`)
    - the **Application Audience (AUD) tag** (a long string of letters and numbers)
@@ -133,13 +160,14 @@ page instead. That's on purpose.
 ## Step 6: Open your site and connect a bank
 
 1. Open the `.workers.dev` address from Step 4.
-2. Type your email. Cloudflare emails you a code. Type the code.
+2. Type your email. Cloudflare emails you a code. Type the code. (No code? Check spam,
+   and check that this email is on the list from Step 5, step 7.)
 3. Tap **Settings** (bottom of the screen). Open **Accounts**, then tap
-   **+ Link a new bank**. Pick your bank and sign in through the bank's own secure window.
-   Repeat for each bank.
-4. Wait a few minutes, then open **Transactions**. Plaid can bring in up to two years of
-   history. After this, your banks refresh by themselves once a day. To check right
-   away, open **Settings → Accounts** and tap **Sync now**.
+   **+ Link a new bank**. With pretend banks, pick any bank and sign in with username
+   `user_good` and password `pass_good`.
+4. Wait a minute, then in **Settings → Accounts** tap **Sync now** and open
+   **Transactions**. You should see pretend charges. If it's empty, wait a few minutes
+   and tap **Sync now** again. After this, banks refresh by themselves once a day.
 5. Back in **Settings**, fill in:
    - **Budget start**: the date your budget counts from, and a name for it (for example
      "the move", shown as "Since the move")
@@ -147,8 +175,8 @@ page instead. That's on purpose.
    - **Rename accounts**: short names for your cards
    - **Categories**: add the categories you want (Groceries, Rent, Dining out, and so on)
 
-**Tip for your phone:** open your site in Chrome, tap **⋮**, then **Add to Home screen**.
-It opens like an app.
+**Put it on your phone's home screen:** on Android in Chrome, tap **⋮**, then **Add to
+Home screen**. On iPhone in Safari, tap **Share**, then **Add to Home Screen**.
 
 ---
 
@@ -159,7 +187,9 @@ It opens like an app.
   to add a note. The **Needs attention** filter shows charges that aren't sorted yet.
   When you sort one, tick **Always use for this merchant** and the site learns.
 - **Stats:** where the money went and how this month is going.
-- **Ask:** ask questions about your spending in plain words. It uses Cloudflare's free AI.
+- **Ask:** ask questions about your spending in plain words. Your question and the
+  spending it needs go to Cloudflare's AI, in your own Cloudflare account. Nothing goes to
+  the person who shared this.
 - **Trip:** for travel. Add a trip in **Settings → Trips**, then type in cash spending in
   the local currency. Trip spending is kept separate from your monthly budget.
 - **Settings:** accounts and net worth, categories, rules, import and export.
@@ -181,19 +211,19 @@ who shared this has released. That code runs next to your bank data, so only kee
 updates on if you trust them. To check before updating, turn automatic updates off and
 ask them what changed.
 
-## Trying it without a real bank (optional)
+## Switching to your real banks
 
-Plaid gives every account free test keys. To try the app with a pretend bank first:
-
-1. In Plaid, open **Developers → Keys** and copy the **Sandbox** secret.
-2. In Cloudflare, open your app, then **Settings → Variables and Secrets**. Change
-   **PLAID_SECRET** to the Sandbox secret, and add a variable **PLAID_ENV** with the
-   value `sandbox`. Tap **Deploy**.
-3. Link a bank. Pick any bank, and sign in with username `user_good` and password
-   `pass_good`.
-4. When you're ready for your real banks: put your **Production** secret back in
-   **PLAID_SECRET** and delete **PLAID_ENV**. The pretend transactions stay. You can
-   archive them in **Settings → Archive**.
+1. In Plaid, tap **Try for free** in the **Free trial** box on the home page. Say it's
+   **a personal budgeting app for my own household**, only for you. Answer the rest
+   honestly. Wait until Plaid approves it and a **Production** secret shows on
+   **https://dashboard.plaid.com/developers/keys**.
+2. In Cloudflare, open your app, then **Settings → Variables and Secrets**:
+   - change **PLAID_SECRET** to the **Production** secret
+   - change **PLAID_ENV** to `production`
+   Then tap **Deploy**.
+3. The pretend bank and its transactions stay. Archive them in **Settings → Archive**, or
+   start fresh with a second copy if you prefer.
+4. Link your real banks in **Settings → Accounts → + Link a new bank**.
 
 ## If something goes wrong
 
@@ -219,6 +249,10 @@ Plaid gives every account free test keys. To try the app with a pretend bank fir
 - The person who shared this can't see it.
 - Your bank passwords go only to your bank, through Plaid's window. This site never
   sees them.
-- **To delete everything:** in Cloudflare, delete the app under **Workers & Pages** and
-  the database under **Storage & Databases → D1**. Then delete your Plaid account and
-  your GitHub copy.
+- **To delete everything:** delete only what this app made, not whole accounts you may
+  use for other things.
+  - Cloudflare: the app under **Workers & Pages**, the D1 database `budget-db`, the two KV
+    stores `budget-explorer-prefs` and `budget-explorer-sync`, and the Access application
+    for your site (**Zero Trust → Access → Applications**).
+  - GitHub: your copy of the app.
+  - Plaid: remove your banks, or close the account if you made it only for this.
