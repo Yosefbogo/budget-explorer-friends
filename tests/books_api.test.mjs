@@ -2259,10 +2259,12 @@ check("Archive has an Access-protected live shell and API", archiveShell.status 
   const recEnv = { ...ACCESS, DB: rec.db, BUDGET_BOT: botFake() };
   const listed = await call("/api/books/receipts", recEnv, { token: TOKEN });
   const recs = listed.json && listed.json.receipts;
-  check("Receipts lists the latest 100, newest first, with fields and no message body",
-    listed.status === 200 && listed.json.ready === true && Array.isArray(recs) && recs.length === 100 &&
+  // 2026-12-18: the list is no longer cut at 100 (the owner saw "To review 2, No match 97,
+  // Matched 1" and older receipts were missing). It returns every receipt and the total.
+  check("Receipts lists every receipt (more than 100), newest first, with the total, fields and no message body",
+    listed.status === 200 && listed.json.ready === true && Array.isArray(recs) && recs.length === 103 && listed.json.total === 103 &&
     recs[0].merchant === "Merchant 102" && recs[0].amount === 112 && recs[0].memo === "memo 102" && recs[0].parse_status === "partial" &&
-    recs[99].merchant === "Merchant 003" && !recs.some((r) => "msg_hash" in r || "body" in r || "raw" in r),
+    recs[102].merchant === "Merchant 000" && !recs.some((r) => "msg_hash" in r || "body" in r || "raw" in r),
     listed.status + " " + String(listed.text).slice(0, 160));
 
   const shell = await call("/budget/receipts", recEnv, { token: TOKEN });
@@ -2347,6 +2349,10 @@ check("Archive has an Access-protected live shell and API", archiveShell.status 
   check("matcher leaves a receipt outside the date window unmatched",
     listedFar && listedFar.match_status === "unmatched" && (listedFar.matches || []).length === 0,
     JSON.stringify(listedFar));
+  check("an unmatched receipt says why (it is older than the stored bank history)",
+    listedFar && listedFar.no_match && listedFar.no_match.code === "before_history" && listedFar.no_match.first_date === "2026-11-01", JSON.stringify(listedFar && listedFar.no_match));
+  check("a no-amount receipt says it has no amount",
+    recs.some((r) => r.parse_status === "no_amount" && r.no_match && r.no_match.code === "no_amount"));
   check("gmail_verify and no-amount receipts are not matched",
     listedVerify && listedVerify.match_status === "gmail_verify" && (listedVerify.matches || []).length === 0 &&
     recs.some((r) => r.parse_status === "no_amount" && r.match_status === "no_amount" && (r.matches || []).length === 0));

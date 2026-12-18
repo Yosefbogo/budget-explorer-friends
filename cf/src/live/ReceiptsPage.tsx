@@ -4,7 +4,7 @@ import { prettyDate, usd, amountLabel, tileStyle } from "./format";
 import { Banner, Empty, Icon, Loading, PageHeader, btn, card, linkBtn, muted, pageStyle, primary } from "./ui";
 import {
   InboxMatch as Match, InboxReceipt as Receipt, InboxTab, activeMatches, bestMatch, chipKind, emailIdFromSearch, fullTime,
-  inTab, inboxTime, isBold, matchesQuery, parseFrom, receivedDay, searchWithEmail, senderHue, senderInitial, senderName, tabCounts,
+  inTab, isBold, matchesQuery, noMatchText, rowDates, parseFrom, receivedDay, searchWithEmail, senderHue, senderInitial, senderName, tabCounts,
 } from "./receipts_inbox";
 
 // Receipts (revamped 2026-12-18): tabs To review / No match / Matched / All, rows grouped by
@@ -219,10 +219,11 @@ function RowMatchLine(props: { row: Receipt; busy: boolean; onMatch: (m: Match, 
     const n = activeMatches(row).length;
     return line("var(--accent)", n + " charges could match · tap to pick one");
   }
-  return line("var(--text2)", "No matching charge yet");
+  return line("var(--text2)", noMatchText(row));
 }
 
 function InboxRow(props: { row: Receipt; now: Date; busy: boolean; onOpen: () => void; onMatch: (m: Match, status: "accepted" | "rejected") => void }) {
+  const dates = rowDates(props.row, props.now);
   const row = props.row;
   const sender = senderName(row);
   const bold = isBold(row);
@@ -239,9 +240,10 @@ function InboxRow(props: { row: Receipt; now: Date; busy: boolean; onOpen: () =>
           style={{ display: "flex", flexDirection: "column", gap: 2, width: "100%", padding: 0, border: 0, background: "transparent", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }}>
         <span style={{ display: "flex", alignItems: "baseline", gap: 8, width: "100%" }}>
           <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: bold ? 700 : 550, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sender}</span>
-          <span style={{ flex: "0 0 auto", fontSize: 15, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{amt || <span style={{ fontSize: 12, fontWeight: 500, color: "var(--text2)" }}>{inboxTime(row.received_at, props.now)}</span>}</span>
+          <span style={{ flex: "0 0 auto", fontSize: 15, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{amt || <span style={{ fontSize: 12, fontWeight: 500, color: "var(--text2)" }}>No amount</span>}</span>
         </span>
         <span style={{ display: "block", maxWidth: "100%", fontSize: 14, color: "var(--text2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{subjectText(row)}</span>
+        {dates ? <span style={{ display: "block", fontSize: 12, color: "var(--text2)", fontVariantNumeric: "tabular-nums" }}>{dates}</span> : null}
         </button>
         <RowMatchLine row={row} busy={props.busy} onMatch={props.onMatch} />
       </span>
@@ -309,7 +311,7 @@ function EmailView(props: {
       <h3 style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text2)" }}>Bank charge</h3>
       {matches.length === 0 ? (
         <div style={{ ...card, marginBottom: 18 }}>
-          <p style={muted}>{row.parse_status === "gmail_verify" ? "This is Gmail's forwarding confirmation, not a receipt." : "No matching charge yet. It is checked again when new bank charges come in."}</p>
+          <p style={muted}>{row.parse_status === "gmail_verify" ? "This is Gmail's forwarding confirmation, not a receipt." : noMatchText(row) + ". Receipts are checked again after every bank sync."}</p>
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 18 }}>
@@ -365,6 +367,7 @@ export default function ReceiptsPage() {
   const [busy, setBusy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [hiddenCount, setHiddenCount] = useState(0);
+  const [total, setTotal] = useState(0);
   const [dismissReady, setDismissReady] = useState(false);
   const [query, setQuery] = useState("");
   // null: not picked yet, so the page opens on "To review" when anything is waiting, else All.
@@ -391,6 +394,7 @@ export default function ReceiptsPage() {
       setRows(list);
     }
     setHiddenCount(Number(data && data.hidden) || 0);
+    if (!hidden) setTotal(Number(data && data.total) || 0);
     setDismissReady(!!(data && data.dismiss_ready));
   };
 
@@ -403,6 +407,15 @@ export default function ReceiptsPage() {
   });
 
   useEffect(() => { load(showHidden).catch(() => {}); }, [showHidden]);
+
+  // A charge that fits but has no suggestion yet (it arrived after the last matching run):
+  // run matching once now instead of waiting for the next bank sync.
+  const rematchedOnce = useRef(false);
+  useEffect(() => {
+    if (rematchedOnce.current || !rows || !rows.some((r) => r.no_match && r.no_match.code === "waiting")) return;
+    rematchedOnce.current = true;
+    api("/api/books/receipts/match", {}).then(() => load(false)).catch(() => {});
+  }, [rows]);
 
   // Keep the opened email in sync with the URL (tap a row pushes ?email=id; Back pops it).
   useEffect(() => {
@@ -598,7 +611,7 @@ export default function ReceiptsPage() {
 
   return (
     <div data-screen="receipts" style={{ ...pageStyle, gap: 12 }}>
-      <PageHeader title="Receipts" sub="Receipt emails you forward, matched to your bank charges." />
+      <PageHeader title="Receipts" sub="Receipt emails you forward. After every bank sync the matching charge is found for you; tap Match to confirm it." />
       <div style={{ position: "relative" }}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text2)" strokeWidth="2.2" strokeLinecap="round" style={{ position: "absolute", left: 16, top: 14 }}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.6-3.6" /></svg>
         <input type="search" aria-label="Search receipts" placeholder="Search receipts" value={query} onChange={(e) => setQuery(e.target.value)}
@@ -625,7 +638,7 @@ export default function ReceiptsPage() {
                 style={{ minHeight: 40, border: 0, borderRadius: 9, padding: "0 4px", cursor: "pointer", font: "inherit", fontSize: 13, fontWeight: on ? 700 : 550,
                   background: on ? "var(--bg)" : "transparent", color: on ? "var(--text)" : "var(--text2)", boxShadow: on ? "0 1px 3px rgba(0,0,0,.12)" : "none",
                   whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {label}{n && id !== "all" ? <span style={{ marginLeft: 4, fontVariantNumeric: "tabular-nums", color: id === "review" ? "var(--accent)" : "inherit" }}>{n}</span> : null}
+                {label}{n ? <span style={{ marginLeft: 4, fontVariantNumeric: "tabular-nums", color: id === "review" ? "var(--accent)" : "inherit" }}>{n}</span> : null}
               </button>
             );
           })}
@@ -655,6 +668,9 @@ export default function ReceiptsPage() {
             </div>
           ))}
         </div>
+      ) : null}
+      {!showHidden && rows && total > rows.length ? (
+        <p style={{ ...muted, fontSize: 12, textAlign: "center" }}>Showing the newest {rows.length} of {total} receipts.</p>
       ) : null}
       {!showHidden && (hiddenCount > 0 || (dismissReady && visible.length > 0)) ? (
         <p style={{ ...muted, fontSize: 12, textAlign: "center", marginTop: 4 }}>

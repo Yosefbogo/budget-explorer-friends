@@ -141,3 +141,46 @@ export function chooseMatches(receipts, transactions, existing = {}) {
   }
   return out;
 }
+
+// Why a receipt has no suggested charge, in the same terms chooseMatches uses. Read only:
+// it explains, it never matches. transactions should cover the receipt's date +/- 30 days
+// and may include pending rows (pending = 1). existing is the same shape chooseMatches takes,
+// plus claimedTx: transaction ids another receipt's open suggestion already holds.
+// firstTxnDate is the oldest stored bank charge ("" when unknown).
+// Returns { code, ... }: no_amount, no_date, before_history, pending, direction, rejected,
+// taken, date_off (with nearest_date), none.
+export const EXPLAIN_SPAN = 30;
+export function explainReceiptNoMatch(rec, transactions, existing = {}, firstTxnDate = "") {
+  const acceptedTx = existing.acceptedTx || new Set();
+  const rejectedPairs = existing.rejectedPairs || new Set();
+  const claimedTx = existing.claimedTx || new Set();
+  if (rec.parse_status === "no_amount" || rec.amount == null || !Number.isFinite(Number(rec.amount))) return { code: "no_amount" };
+  const day = String(rec.txn_date || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { code: "no_date" };
+  const first = String(firstTxnDate || "").slice(0, 10);
+  if (first && shiftDay(day, DATE_AFTER) < first) return { code: "before_history", first_date: first };
+  const sameAmount = transactions.filter((t) => Number(t.removed) !== 1
+    && Math.abs(Math.abs(Number(t.amount)) - Number(rec.amount)) <= AMOUNT_EPS);
+  const inWindow = sameAmount.filter((t) => inDateWindow(t.date, day));
+  if (!inWindow.length) {
+    let nearest = "";
+    let best = Infinity;
+    for (const t of sameAmount) {
+      const gap = Math.abs(Date.parse(String(t.date).slice(0, 10)) - Date.parse(day));
+      if (Number.isFinite(gap) && gap <= EXPLAIN_SPAN * 86400000 && (gap < best || (gap === best && t.date < nearest))) {
+        best = gap; nearest = String(t.date).slice(0, 10);
+      }
+    }
+    return nearest ? { code: "date_off", nearest_date: nearest } : { code: "none" };
+  }
+  const posted = inWindow.filter((t) => Number(t.pending) !== 1);
+  if (!posted.length) return { code: "pending" };
+  const rightWay = posted.filter((t) => amountMatches(rec.amount, t.amount, rec.direction));
+  if (!rightWay.length) return { code: "direction" };
+  const notRejected = rightWay.filter((t) => !rejectedPairs.has(rec.id + "::" + t.transaction_id));
+  if (!notRejected.length) return { code: "rejected" };
+  const free = notRejected.filter((t) => !acceptedTx.has(t.transaction_id) && !claimedTx.has(t.transaction_id));
+  if (!free.length) return { code: "taken" };
+  // A free charge exists, so the next matching run will suggest it.
+  return { code: "waiting" };
+}

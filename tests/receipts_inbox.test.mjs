@@ -66,7 +66,21 @@ check("search with email keeps other params", m.searchWithEmail("?section=x", 5)
   check("tabs: setup mail is in no tab", m.tabOf(setup) === null && !m.inTab(setup, "review") && m.inTab(setup, "all"));
   const c = m.tabCounts([sug, amb, done, none, turnedDown]);
   check("tabs: counts", c.review === 2 && c.matched === 1 && c.none === 2 && c.all === 5, JSON.stringify(c));
+  check("tabs: All counts only what the tabs show (not setup mail)", m.tabCounts([sug, { id: 50, parse_status: "gmail_verify" }]).all === 1);
   check("received day is the Eastern day", m.receivedDay("2026-12-18T03:30:00Z") === "2026-12-17" && m.receivedDay("2026-12-18") === "2026-12-18" && m.receivedDay("") === "");
+}
+
+{
+  const now = new Date("2026-12-18T15:00:00Z");
+  const both = m.rowDates({ id: 1, txn_date: "2026-12-12", received_at: "2026-12-15T20:41:00Z" }, now);
+  check("row dates: bought and emailed", both === "Bought Dec 12 · Emailed Dec 15, 3:41 PM", both);
+  const same = m.rowDates({ id: 1, txn_date: "2026-12-15", received_at: "2026-12-15T20:41:00Z" }, now);
+  check("row dates: same day shows only emailed", same === "Emailed Dec 15, 3:41 PM", same);
+  check("row dates: last year shows the year", m.rowDates({ id: 1, txn_date: "2025-12-01" }, now) === "Bought Dec 1, 2025");
+  check("no match text: no amount", /No amount/.test(m.noMatchText({ id: 1, parse_status: "no_amount" }, now)));
+  check("no match text: too far", m.noMatchText({ id: 1, no_match: { code: "date_off", nearest_date: "2026-11-30" } }, now).includes("Nov 30"));
+  check("no match text: before history", m.noMatchText({ id: 1, no_match: { code: "before_history", first_date: "2026-08-04" } }, now).includes("Aug 4"));
+  check("no match text: unknown code falls back", m.noMatchText({ id: 1 }, now) === "No matching charge yet");
 }
 
 if (failed) { console.error(failed + " failed"); process.exit(1); }

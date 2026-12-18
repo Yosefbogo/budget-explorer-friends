@@ -4,7 +4,7 @@
   "description": "Personal budget app on Cloudflare Workers with Plaid bank sync",
   "scripts": {
     "build": "npm ci --prefix cf && python3 cf/build.py --runtime-data",
-    "test": "npm run build && npm run typecheck && node tests/worker_runtime.test.mjs && node tests/books_api.test.mjs && node tests/trip_api.test.mjs && node tests/trip_ui.test.mjs && node --test tests/income_source.test.mjs tests/migrations.test.mjs tests/monthly_trips.test.mjs && node tests/receipts_inbox.test.mjs && node tests/transaction_row_note.test.mjs && node tests/private_amount.test.mjs && node tests/settings_stats.test.mjs && npm ci --prefix bot && node --import ./bot/tests/register-workers-stub.js tests/entry.test.mjs && npm test --prefix bot",
+    "test": "npm run build && npm run typecheck && node tests/worker_runtime.test.mjs && node tests/books_api.test.mjs && node tests/trip_api.test.mjs && node tests/trip_ui.test.mjs && node --test tests/income_source.test.mjs tests/migrations.test.mjs tests/monthly_trips.test.mjs && node tests/receipts_inbox.test.mjs && node tests/receipt_explain.test.mjs && node tests/transaction_row_note.test.mjs && node tests/private_amount.test.mjs && node tests/settings_stats.test.mjs && npm ci --prefix bot && node --import ./bot/tests/register-workers-stub.js tests/entry.test.mjs && npm test --prefix bot",
     "typecheck": "npx --prefix cf tsc -p cf/tsconfig.json",
     "test:built": "npm run typecheck && node tests/worker_runtime.test.mjs && node tests/books_api.test.mjs && node tests/trip_api.test.mjs && node --test tests/income_source.test.mjs tests/migrations.test.mjs tests/monthly_trips.test.mjs && node tests/receipts_inbox.test.mjs",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"

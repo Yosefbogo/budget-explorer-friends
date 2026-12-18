@@ -3028,6 +3028,52 @@ function attachMatchesToTxns(rows, byTxn) {
   }
 }
 
+// The list shows every receipt up to this many (newest first); "total" says how many exist.
+const RECEIPT_LIST_LIMIT = 2000;
+
+// Sets row.no_match = { code, ... } on each receipt with no suggested charge, using the same
+// rules as matching (shared/receipt_matching.js explainReceiptNoMatch). Read only.
+async function explainUnmatchedReceipts(db, rows) {
+  if (!rows.length) return;
+  const dates = rows.map((r) => String(r.txn_date || "").slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const txCols = new Set((await dbAll(db, "SELECT name FROM pragma_table_info('transactions')")).map((r) => r.name));
+  const firstRow = txCols.size ? await dbFirst(db, "SELECT MIN(date) AS d FROM transactions") : null;
+  const firstTxnDate = (firstRow && firstRow.d) || "";
+  let transactions = [];
+  if (dates.length && txCols.size) {
+    const archived = txCols.has("archived") ? " AND COALESCE(archived, 0) = 0" : "";
+    transactions = await dbAll(
+      db,
+      "SELECT transaction_id, date, amount, " + (txCols.has("pending") ? "COALESCE(pending, 0)" : "0") + " AS pending, COALESCE(removed, 0) AS removed "
+      + "FROM transactions WHERE date >= ? AND date <= ?" + archived,
+      [shiftDay(dates[0], -EXPLAIN_SPAN), shiftDay(dates[dates.length - 1], EXPLAIN_SPAN)]
+    );
+  }
+  const existing = await dbAll(db, "SELECT receipt_id, transaction_id, status FROM receipt_matches");
+  const acceptedTx = new Set();
+  const claimedTx = new Set();
+  const rejectedPairs = new Set();
+  for (const m of existing) {
+    if (m.status === "accepted") acceptedTx.add(m.transaction_id);
+    else if (m.status === "rejected") rejectedPairs.add(m.receipt_id + "::" + m.transaction_id);
+    else claimedTx.add(m.transaction_id);
+  }
+  // Bucket charges by cents so each receipt only looks at charges of its own amount.
+  const byCents = new Map();
+  for (const t of transactions) {
+    const c = Math.round(Math.abs(Number(t.amount)) * 100);
+    if (!Number.isFinite(c)) continue;
+    const list = byCents.get(c) || [];
+    list.push(t);
+    byCents.set(c, list);
+  }
+  for (const row of rows) {
+    const c = Math.round(Number(row.amount) * 100);
+    const near = Number.isFinite(c) ? [...(byCents.get(c - 1) || []), ...(byCents.get(c) || []), ...(byCents.get(c + 1) || [])] : [];
+    row.no_match = explainReceiptNoMatch(row, near, { acceptedTx, claimedTx, rejectedPairs }, firstTxnDate);
+  }
+}
+
 async function getReceipts(req, url, env) {
   try {
     const cols = await receiptMessageColumns(env.DB);
@@ -3041,25 +3087,32 @@ async function getReceipts(req, url, env) {
       "SELECT id, received_at, from_addr, subject, amount, txn_date, merchant, memo, currency, parse_status, created_at"
       + (extra.length ? ", " + extra.join(", ") : "")
       + " FROM receipt_messages" + (showHidden ? "" : " WHERE NOT " + hiddenSql)
-      + " ORDER BY datetime(received_at) DESC, id DESC LIMIT 100"
+      + " ORDER BY datetime(received_at) DESC, id DESC LIMIT " + RECEIPT_LIST_LIMIT
     );
     const hiddenRow = await dbFirst(env.DB, "SELECT COUNT(*) AS n FROM receipt_messages WHERE " + hiddenSql);
     const hiddenCount = Number((hiddenRow && hiddenRow.n) || 0);
+    const totalRow = await dbFirst(env.DB, "SELECT COUNT(*) AS n FROM receipt_messages" + (showHidden ? "" : " WHERE NOT " + hiddenSql));
+    const total = Number((totalRow && totalRow.n) || 0);
     let matches = [];
+    let matchTable = true;
     try {
       const ids = (rows || []).map((r) => r.id);
-      if (ids.length) {
-        matches = await dbAll(
+      // In chunks: D1 allows at most 100 bound values per statement.
+      for (let i = 0; i < ids.length; i += 80) {
+        const chunk = ids.slice(i, i + 80);
+        const part = await dbAll(
           env.DB,
           "SELECT m.id, m.receipt_id, m.transaction_id, m.score, m.status, m.created_at, "
           + "t.date AS txn_posted, t.amount AS txn_amount, t.name AS txn_name, t.merchant_name AS txn_merchant, t.category AS txn_category "
           + "FROM receipt_matches m LEFT JOIN transactions t ON t.transaction_id = m.transaction_id "
-          + "WHERE m.receipt_id IN (" + ids.map(() => "?").join(",") + ")",
-          ids
+          + "WHERE m.receipt_id IN (" + chunk.map(() => "?").join(",") + ")",
+          chunk
         );
+        matches = matches.concat(part || []);
       }
     } catch (e) {
       if (!/no such table/i.test(String(e && e.message || e))) throw e;
+      matchTable = false;
     }
     const byReceipt = new Map();
     for (const m of matches) {
@@ -3075,7 +3128,8 @@ async function getReceipts(req, url, env) {
       else if (list.some((m) => m.status === "ambiguous")) row.match_status = "ambiguous";
       else row.match_status = (row.parse_status === "gmail_verify" || row.parse_status === "no_amount") ? row.parse_status : "unmatched";
     }
-    return jsonRes({ ready: true, receipts: rows || [], hidden: hiddenCount, dismiss_ready: cols.has("dismissed") });
+    if (matchTable) await explainUnmatchedReceipts(env.DB, (rows || []).filter((r) => r.match_status === "unmatched" || r.match_status === "no_amount"));
+    return jsonRes({ ready: true, receipts: rows || [], total, hidden: hiddenCount, dismiss_ready: cols.has("dismissed") });
   } catch (e) {
     const msg = String(e && e.message || e);
     if (/no such table/i.test(msg)) return jsonRes({ ready: false, receipts: [] });

@@ -30,6 +30,7 @@ export type InboxReceipt = {
   match_status?: string | null;
   dismissed?: number | null;
   matches?: InboxMatch[];
+  no_match?: { code: string; nearest_date?: string; first_date?: string } | null;
 };
 
 // "Chase <no.reply@chase.com>" or "no.reply@chase.com" -> { name, address }.
@@ -203,8 +204,8 @@ export function inTab(row: InboxReceipt, tab: InboxTab): boolean {
 }
 
 export function tabCounts(rows: InboxReceipt[]): Record<InboxTab, number> {
-  const out: Record<InboxTab, number> = { review: 0, none: 0, matched: 0, all: rows.length };
-  for (const r of rows) { const t = tabOf(r); if (t) out[t] += 1; }
+  const out: Record<InboxTab, number> = { review: 0, none: 0, matched: 0, all: 0 };
+  for (const r of rows) { const t = tabOf(r); if (t) { out[t] += 1; out.all += 1; } }
   return out;
 }
 
@@ -212,4 +213,47 @@ export function tabCounts(rows: InboxReceipt[]): Record<InboxTab, number> {
 export function receivedDay(iso?: string | null): string {
   const d = parseWhen(iso);
   return d ? etParts(d).ymd : "";
+}
+
+// "Dec 12" this year, "Dec 12, 2025" otherwise, for a YYYY-MM-DD day.
+export function shortDay(ymd: string | null | undefined, now: Date = new Date()): string {
+  const s = String(ymd || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "";
+  const md = MONTHS_SHORT[Number(s.slice(5, 7)) - 1] + " " + Number(s.slice(8, 10));
+  return Number(s.slice(0, 4)) === etParts(now).y ? md : md + ", " + s.slice(0, 4);
+}
+
+// The date line on each inbox row: "Bought Dec 12 · Emailed Dec 15, 3:41 PM".
+export function rowDates(row: InboxReceipt, now: Date = new Date()): string {
+  const bought = shortDay(row.txn_date, now);
+  const d = parseWhen(row.received_at);
+  let emailed = "";
+  if (d) {
+    const time = new Intl.DateTimeFormat("en-US", { timeZone: ET, hour: "numeric", minute: "2-digit" }).format(d);
+    emailed = shortDay(etParts(d).ymd, now) + ", " + time;
+  }
+  const parts: string[] = [];
+  if (bought && (!d || bought !== shortDay(etParts(d).ymd, now))) parts.push("Bought " + bought);
+  if (emailed) parts.push("Emailed " + emailed);
+  return parts.join(" · ");
+}
+
+// Why a receipt has no suggested charge, in plain words. The server works out the code with
+// the same rules matching uses (shared/receipt_matching.js explainReceiptNoMatch).
+export function noMatchText(row: InboxReceipt, now: Date = new Date()): string {
+  const nm = row.no_match;
+  const code = nm && nm.code;
+  if (row.parse_status === "no_amount" || code === "no_amount") return "No amount found in this email, so it can't be matched";
+  switch (code) {
+    case "no_date": return "No purchase date found in this email, so it can't be matched";
+    case "before_history": return "Older than your bank history" + (nm && nm.first_date ? " (starts " + shortDay(nm.first_date, now) + ")" : "");
+    case "pending": return "The charge is still pending · matches once it posts";
+    case "direction": return "A charge with this amount went the other way (in vs. out)";
+    case "rejected": return "You said \u201cNot it\u201d to the only charge with this amount";
+    case "taken": return "The only charge with this amount is matched to another receipt";
+    case "date_off": return "A charge with this amount is on " + shortDay(nm && nm.nearest_date, now) + ", too far from the purchase date";
+    case "none": return "No charge with this amount in your connected banks near this date";
+    case "waiting": return "A charge fits · it is suggested on the next bank sync";
+    default: return "No matching charge yet";
+  }
 }
