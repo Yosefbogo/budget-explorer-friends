@@ -124,7 +124,7 @@
   /* A soft green and orange glow behind the top section. */
   main { position: relative; overflow-x: clip; }
   main::before {
-    content: ""; position: absolute; z-index: -1; inset: -80px -10% auto; height: 760px; pointer-events: none;
+    content: ""; position: absolute; z-index: -1; top: -80px; left: 0; right: 0; height: 760px; pointer-events: none;
     background: radial-gradient(42% 46% at 78% 34%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
                 radial-gradient(34% 38% at 18% 18%, color-mix(in srgb, var(--cf) 16%, transparent), transparent 70%);
   }
@@ -278,6 +278,13 @@
 
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 15px; transition: .2s; pointer-events: none; }
   .toast.show { opacity: 1; transform: translateX(-50%); }
+  /* Browsers without color-mix() (iPhones before iOS 16.2) get plain colors instead. */
+  @supports not (color: color-mix(in srgb, red 50%, blue)) {
+    header.top, .progress { background: var(--bg); }
+    .step.done { border-color: var(--accent); }
+    .tile.t-acc { background: var(--accent); }
+    .warn { background: var(--surface2); }
+  }
 </style>
 </head>
 <body>
@@ -579,6 +586,9 @@
       say("Copied " + value);
     });
   });
+
+  // iPhone Safari only shows the buttons' press-in effect when the page listens for touches.
+  document.addEventListener("touchstart", () => {}, { passive: true });
 
   // Light / dark toggle. Starts from the device setting; a choice is remembered on this device.
   const themeBtn = document.getElementById("theme-toggle");
