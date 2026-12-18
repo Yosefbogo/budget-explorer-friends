@@ -5,7 +5,7 @@ import { Banner, Empty, Icon, Loading, PageHeader, btn, card, linkBtn, muted, pa
 import { TransactionSheet } from "./TransactionRow";
 import {
   InboxMatch as Match, InboxReceipt as Receipt, InboxTab, activeMatches, bestMatch, chipKind, emailIdFromSearch, fullTime,
-  dateWord, inTab, isBold, matchesQuery, noMatchText, rowDates, parseFrom, receivedDay, searchWithEmail, senderHue, senderInitial, senderName, tabCounts,
+  dateWord, inTab, isBold, isHiddenReceipt, matchesQuery, noMatchText, rowDates, parseFrom, receivedDay, searchWithEmail, senderHue, senderInitial, senderName, tabCounts,
 } from "./receipts_inbox";
 
 // Receipts (revamped 2026-12-18): tabs To review / No match / Matched / All, rows grouped by
@@ -224,6 +224,7 @@ function RowMatchLine(props: { row: Receipt; onMatch: (m: Match, status: "accept
       </span>
     );
   }
+  if (row.parse_status === "not_receipt") return line("var(--text2)", (row.memo || "Not a receipt").replace(/^Not a receipt: /, "Not a receipt · "));
   if (kind === "ambiguous") {
     const n = activeMatches(row).length;
     return line("var(--accent)", n + " charges could match · tap to pick one");
@@ -322,8 +323,8 @@ function EmailView(props: {
         <button type="button" aria-label="Back to inbox" onClick={props.onBack} style={iconBtn}>
           <Icon size={24}><path d="M19 12H5M12 19l-7-7 7-7" /></Icon>
         </button>
-        {row.dismissed ? (
-          <button type="button" style={linkBtn} disabled={props.busy} onClick={props.onRestore}>Bring back</button>
+        {row.dismissed || row.parse_status === "not_receipt" ? (
+          <button type="button" style={linkBtn} disabled={props.busy} onClick={props.onRestore}>{row.parse_status === "not_receipt" && !row.dismissed ? "It is a receipt" : "Bring back"}</button>
         ) : props.canDelete ? (
           <button type="button" aria-label="Delete email" title="Delete" disabled={props.busy} onClick={props.onDelete} style={iconBtn}><TrashIcon /></button>
         ) : null}
@@ -360,7 +361,9 @@ function EmailView(props: {
         <SourceTag kind="bank" />
         {matches.length === 0 ? (
           <div style={card}>
-            <p style={muted}>{row.parse_status === "gmail_verify" ? "This is Gmail's forwarding confirmation, not a receipt." : noMatchText(row) + ". Receipts are checked again after every bank sync."}</p>
+            <p style={muted}>{row.parse_status === "gmail_verify" ? "This is Gmail's forwarding confirmation, not a receipt."
+              : row.parse_status === "not_receipt" ? "This email doesn't look like a receipt (" + (row.memo || "").replace(/^Not a receipt: /, "") + "), so it is hidden and never matched. Tap \u201cIt is a receipt\u201d at the top if that's wrong."
+              : noMatchText(row) + ". Receipts are checked again after every bank sync."}</p>
           </div>
         ) : (
           <>
@@ -428,7 +431,7 @@ export default function ReceiptsPage() {
     const list = Array.isArray(data && data.receipts) ? data.receipts : [];
     if (hidden) {
       // ?hidden=1 returns everything; keep only the hidden ones for the "Deleted" view.
-      setHiddenRows(list.filter((r: Receipt) => r.dismissed || r.parse_status === "gmail_verify"));
+      setHiddenRows(list.filter((r: Receipt) => isHiddenReceipt(r)));
     } else {
       setRows(list);
     }
@@ -449,6 +452,16 @@ export default function ReceiptsPage() {
 
   // A charge that fits but has no suggestion yet (it arrived after the last matching run):
   // run matching once now instead of waiting for the next bank sync.
+  // Re-check stored emails with the current "is it a receipt?" rules once per visit (moves an
+  // obvious newsletter out of the list and drops its suggested match). It only writes when
+  // something changes; a failure just leaves the list as it was.
+  useEffect(() => {
+    let seen = false;
+    try { seen = sessionStorage.getItem("bx-receipts-rechecked") === "1"; sessionStorage.setItem("bx-receipts-rechecked", "1"); } catch (e) {}
+    if (seen) return;
+    api("/api/books/receipts/reparse", {}).then((r) => { if (r && Number(r.updated) > 0) load(false).catch(() => {}); }).catch(() => {});
+  }, []);
+
   const rematchedOnce = useRef(false);
   useEffect(() => {
     if (rematchedOnce.current || !rows || !rows.some((r) => r.no_match && r.no_match.code === "waiting")) return;
@@ -470,7 +483,7 @@ export default function ReceiptsPage() {
     if (hiddenRows != null) return;
     api("/api/books/receipts?hidden=1").then((data) => {
       const list = Array.isArray(data && data.receipts) ? data.receipts : [];
-      setHiddenRows(list.filter((r: Receipt) => r.dismissed || r.parse_status === "gmail_verify"));
+      setHiddenRows(list.filter((r: Receipt) => isHiddenReceipt(r)));
     }).catch(() => setHiddenRows([]));
   }, [openId, rows, hiddenRows]);
 

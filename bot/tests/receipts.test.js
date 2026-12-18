@@ -249,3 +249,49 @@ describe("bounces", () => {
     assert.equal(receiptBounceReason({ stored: true }), "");
   });
 });
+
+// 2026-12-18: a newsletter that said "win up to $500" was stored as a $500 receipt and
+// suggested against a real $500 charge. Only real receipts reach the inbox now.
+describe("is it a real receipt (invented emails)", () => {
+  const at = "2026-12-10T19:41:00Z";
+  const f = (email) => extractReceiptFields({ date: at, ...email });
+  it("a product newsletter with a contest prize is not a receipt and has no amount", () => {
+    const r = f({ from: "Builder <team@mail.builder.example>", subject: "What's new: an app builder under your brand",
+      text: "Hi there,\nThis week, build an app as a gift and compete to win up to $500.\nUnsubscribe | Manage preferences" });
+    assert.equal(r.parse_status, "not_receipt");
+    assert.equal(r.amount, null);
+    assert.match(r.memo, /^Not a receipt: /);
+  });
+  it("a sale email with prices is not a receipt", () => {
+    assert.equal(f({ from: "Store <deals@store.example>", subject: "Flash sale: 40% off everything", text: "Jackets starting at $19.99. Save $50 on orders over $200." }).parse_status, "not_receipt");
+  });
+  it("a sign-in notice is not a receipt", () => {
+    assert.equal(f({ from: "Bank <alerts@bank.example>", subject: "New sign-in to your account", text: "We noticed a new sign-in." }).parse_status, "not_receipt");
+  });
+  it("a payment request is not a payment", () => {
+    assert.equal(f({ from: "Venmo <venmo@venmo.com>", subject: "Sam requests $12.00", text: "Sam requests $12.00 for pizza" }).parse_status, "not_receipt");
+  });
+  it("a cafe receipt picks the total, not subtotal or tax", () => {
+    const r = f({ from: "Corner Cafe <receipts@cafe.example>", subject: "Your receipt from Corner Cafe", text: "Subtotal $11.00\nTax $0.98\nTotal $11.98\nVisa ending 4242" });
+    assert.equal(r.parse_status, "ok");
+    assert.equal(r.amount, 11.98);
+  });
+  it("an HTML-only order reads the order total from its table row and ignores the coupon line", () => {
+    const r = f({ from: "Shop <orders@shop.example>", subject: "Order confirmation #12345",
+      html: "<table><tr><td>Item</td><td>$40.00</td></tr><tr><td>Shipping</td><td>$5.00</td></tr><tr><td>Order total</td><td>&#36;45.00</td></tr></table><p>Get 20% off your next order over $100</p>" });
+    assert.equal(r.parse_status, "ok");
+    assert.equal(r.amount, 45);
+  });
+  it("a renewal picks the charged amount, not the upgrade price", () => {
+    const r = f({ from: "Stream <billing@stream.example>", subject: "Your subscription has renewed", text: "Amount charged: $15.49\nUpgrade to Premium for only $5 more per month." });
+    assert.equal(r.amount, 15.49);
+  });
+  it("a receipt with an unusual subject still counts when it has a total line", () => {
+    assert.equal(f({ from: "Rides <noreply@rides.example>", subject: "Your Thursday evening trip", text: "Thanks for riding\nTotal $23.10" }).parse_status, "ok");
+  });
+  it("a stored newsletter is moved out on reparse; a stored receipt is not", () => {
+    assert.equal(reparseStoredReceipt({ id: 1, subject: "What's new: an app builder under your brand", amount: 500, txn_date: "2026-12-10", merchant: "Builder", parse_status: "ok" }).parse_status, "not_receipt");
+    assert.notEqual(reparseStoredReceipt({ id: 2, subject: "Your receipt from Corner Cafe", amount: 11.98, txn_date: "2026-12-10", merchant: "Corner Cafe", parse_status: "ok" }).parse_status, "not_receipt");
+    assert.equal(reparseStoredReceipt({ id: 3, subject: "What's new this week", amount: 9, parse_status: "owner_kept" }).parse_status, "owner_kept");
+  });
+});

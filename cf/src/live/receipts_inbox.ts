@@ -139,7 +139,7 @@ export function activeMatches(row: InboxReceipt): InboxMatch[] {
 
 export function chipKind(row: InboxReceipt): ChipKind {
   if (row.dismissed) return "deleted";
-  if (row.parse_status === "gmail_verify") return "not_receipt";
+  if (row.parse_status === "gmail_verify" || row.parse_status === "not_receipt") return "not_receipt";
   const list = row.matches || [];
   if (row.match_status === "matched" || list.some((m) => m.status === "accepted")) return "matched";
   if (row.match_status === "suggested" || list.some((m) => m.status === "suggested")) return "suggested";
@@ -262,4 +262,9 @@ export function noMatchText(row: InboxReceipt, now: Date = new Date()): string {
     case "waiting": return "A charge fits · it is suggested on the next bank sync";
     default: return "No matching charge yet";
   }
+}
+
+// Hidden from the inbox: deleted, Gmail's setup mail, or judged not a receipt.
+export function isHiddenReceipt(row: InboxReceipt): boolean {
+  return !!row.dismissed || row.parse_status === "gmail_verify" || row.parse_status === "not_receipt";
 }

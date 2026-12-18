@@ -2,6 +2,7 @@
 // The raw message is hashed, then dropped. Addresses come from env, not this file.
 
 import PostalMime from "postal-mime";
+import { classifyReceiptEmail, receiptPickAmount, storedLooksLikeNotReceipt } from "../../shared/receipt_matching.js";
 
 // Well-known Gmail confirmation sender. Friends should still put their own
 // address in RECEIPT_SENDER_ALLOWLIST; this one is needed to finish setup.
@@ -178,25 +179,25 @@ export function parseMoneyAmounts(text) {
   return found;
 }
 
+// Offer and prize amounts ("win up to $500", "save $20") are never picked; see
+// shared/receipt_matching.js receiptPickAmount.
 function pickAmount(amounts, prefer) {
-  if (!amounts.length) return null;
-  const skip = /subtotal|tax(?! included)|tip(?! included)|gratuity|service fee/;
-  const useful = amounts.filter((a) => !skip.test(a.context));
-  const list = useful.length ? useful : amounts;
-  if (list.length === 1) return list[0];
-  const keywords = prefer || ["amount paid", "order total", "grand total", "total charged", "amount sent", "amount received", "you received", "you sent", "paid you", "sent you", "total:"];
-  const ranked = list.find((a) => keywords.some((k) => a.context.includes(k)));
-  return ranked || list[0];
+  return receiptPickAmount(amounts, prefer);
 }
 
 function htmlToText(html) {
   return String(html || "")
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
     .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<head\b[\s\S]*?<\/head>/gi, " ")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
+    .replace(/<\/(?:p|div|tr|li|h[1-6]|table|section|article|header|footer|blockquote)>/gi, "\n")
+    .replace(/<\/t[dh]>/gi, "  ")
     .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&#36;|&dollar;/gi, "$")
+    .replace(/&#(\d{2,5});/g, (m, n) => { const c = Number(n); return c >= 32 && c < 65536 ? String.fromCharCode(c) : " "; })
     .replace(/&amp;/gi, "&")
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&quot;/gi, '"')
@@ -463,6 +464,25 @@ export function extractReceiptFields(email, extras = {}) {
 
   const kind = detectKind(subject, fromAddr + " " + displayName(from), text);
   const fields = extractByKind(kind, { subject, from, text, headerDate });
+  // Only real receipts go to the inbox. A newsletter, ad or account notice is kept as a
+  // hidden "not_receipt" row, left out of the list and of matching, so a wrong call can be
+  // brought back from "Deleted and hidden" (it then becomes "owner_kept").
+  const verdict = classifyReceiptEmail({ subject, text, kind, amounts: parseMoneyAmounts(subject + "\n" + text) });
+  if (!verdict.receipt) {
+    return {
+      kind,
+      from_addr: fromAddr,
+      subject,
+      amount: fields.amount,
+      currency: fields.currency || "",
+      txn_date: fields.txn_date || "",
+      merchant: fields.merchant || "",
+      memo: "Not a receipt: " + verdict.reason,
+      counterparty: "",
+      direction: "",
+      parse_status: "not_receipt",
+    };
+  }
   let parse_status = "ok";
   if (fields.amount == null) parse_status = "no_amount";
   else if (!fields.txn_date || !fields.merchant) parse_status = "partial";
@@ -489,6 +509,8 @@ export function reparseStoredReceipt(row) {
   if (row.parse_status === "gmail_verify" || isGmailVerifyMail({ from, subject })) {
     return { ...row, changed: false, reparse_note: "gmail_verify" };
   }
+  if (row.parse_status === "not_receipt" || row.parse_status === "owner_kept") return { ...row, changed: false, reparse_note: "" };
+  if (storedLooksLikeNotReceipt(row)) return { ...row, parse_status: "not_receipt", changed: true, reparse_note: "not-receipt" };
   const synthetic = {
     subject,
     from,

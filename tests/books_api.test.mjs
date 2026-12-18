@@ -2612,6 +2612,42 @@ check("Archive has an Access-protected live shell and API", archiveShell.status 
     body: { jsonrpc: "2.0", method: "notifications/initialized" } })).status === 202);
 }
 
+// 2026-12-18: a newsletter ("What's new ... win up to $500") was stored as a $500 receipt and
+// suggested against a real $500 charge. Reparse moves obvious newsletters out; they are hidden,
+// never matched, and "It is a receipt" brings one back for good.
+{
+  const nl = freshDb(FULL_SQL);
+  for (const m of ["0011_receipt_messages.sql", "0012_receipt_matches.sql", "0013_receipt_dismiss.sql"]) {
+    try { nl.sqlite.exec(readFileSync(join(root, "migrations", m), "utf8")); } catch (e) {}
+  }
+  const hasDismiss = nl.sqlite.prepare("PRAGMA table_info(receipt_messages)").all().some((c) => c.name === "dismissed");
+  nl.sqlite.exec(`INSERT INTO transactions (transaction_id, account_id, date, authorized_date, amount, name, merchant_name, pending, category, category_source, flagged, note, created_at, updated_at, removed)
+    VALUES ('tx_gift', 'acc_demo', '2026-11-14', '2026-11-14', 500, 'COMMUNITY GIFT', 'Community Gift', 0, 'Gifts', 'user', 0, '', '2026-11-14T00:00:00Z', '2026-11-14T00:00:00Z', 0),
+           ('tx_shop', 'acc_demo', '2026-11-14', '2026-11-14', 42, 'SHOP', 'Shop', 0, 'Groceries', 'user', 0, '', '2026-11-14T00:00:00Z', '2026-11-14T00:00:00Z', 0)`);
+  const ins = nl.sqlite.prepare("INSERT INTO receipt_messages (received_at, from_addr, subject, amount, txn_date, merchant, memo, currency, msg_hash, parse_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'USD', ?, 'ok', '2026-11-26T00:00:00Z')");
+  const nlId = Number(ins.run("2026-11-12T12:00:00Z", "team@mail.builder.example", "What's new: an app builder under your brand", 500, "2026-11-12", "Builder", "What's new: an app builder under your brand", "hash-nl").lastInsertRowid);
+  const keptId = Number(ins.run("2026-11-12T13:00:00Z", "deals@shop.example", "What's new at Shop", 42, "2026-11-14", "Shop", "", "hash-kept").lastInsertRowid);
+  const realId = Number(ins.run("2026-11-12T14:00:00Z", "receipts@shop.example", "Your receipt from Shop", 42, "2026-11-14", "Shop", "", "hash-real").lastInsertRowid);
+  nl.sqlite.exec("INSERT INTO receipt_matches (receipt_id, transaction_id, score, status, created_at) VALUES (" + nlId + ", 'tx_gift', 0.5, 'suggested', '2026-11-26T00:00:00Z'), (" + keptId + ", 'tx_shop', 0.5, 'accepted', '2026-11-26T00:00:00Z')");
+  const nlEnv = { ...ACCESS, DB: nl.db, BX_PREFS: kvStore(), BUDGET_BOT: botFake() };
+  const rp = await call("/api/books/receipts/reparse", nlEnv, { method: "POST", token: TOKEN });
+  const st = (id) => nl.sqlite.prepare("SELECT parse_status, amount FROM receipt_messages WHERE id = ?").get(id);
+  const nlMatches = nl.sqlite.prepare("SELECT status FROM receipt_matches WHERE receipt_id = ?").all(nlId);
+  check("reparse moves a stored newsletter out (kept row, amount untouched) and drops its suggested match",
+    rp.status === 200 && st(nlId).parse_status === "not_receipt" && st(nlId).amount === 500 && nlMatches.length === 0, JSON.stringify([st(nlId), nlMatches]));
+  check("reparse never moves out a receipt the owner already matched, or a real receipt",
+    st(keptId).parse_status !== "not_receipt" && st(realId).parse_status !== "not_receipt", JSON.stringify([st(keptId), st(realId)]));
+  const ls = await call("/api/books/receipts", nlEnv, { token: TOKEN });
+  const lsAll = await call("/api/books/receipts?hidden=1", nlEnv, { token: TOKEN });
+  check("a not-receipt is hidden from the list and counted as hidden",
+    !(ls.json.receipts || []).some((r) => r.id === nlId) && ls.json.hidden >= 1 && (lsAll.json.receipts || []).some((r) => r.id === nlId && r.match_status === "not_receipt"));
+  if (hasDismiss) {
+    await call("/api/books/receipts/dismiss", nlEnv, { method: "POST", token: TOKEN, body: { id: nlId, dismissed: false } });
+    await call("/api/books/receipts/reparse", nlEnv, { method: "POST", token: TOKEN });
+    check("\u201cIt is a receipt\u201d keeps it for good, even after another reparse", st(nlId).parse_status === "owner_kept", JSON.stringify(st(nlId)));
+  } else check("0013 migration present for the bring-back test", false);
+}
+
 if (failures.length) {
   console.error("\n" + failures.length + " failed:", failures.join(", "));
   process.exit(1);

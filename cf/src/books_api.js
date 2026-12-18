@@ -3085,7 +3085,9 @@ async function getReceipts(req, url, env) {
     const extra = [cols.has("direction") ? "direction" : "", cols.has("counterparty") ? "counterparty" : "", cols.has("dismissed") ? "dismissed" : ""].filter(Boolean);
     // Hidden by default: receipts the owner dismissed, and Gmail's forwarding confirmations
     // (setup mail, never a purchase). ?hidden=1 shows everything.
-    const hiddenSql = "(parse_status = 'gmail_verify'" + (cols.has("dismissed") ? " OR COALESCE(dismissed, 0) = 1" : "") + ")";
+    // Also hidden: emails that are not receipts (newsletters, ads, notices: parse_status
+    // 'not_receipt', see shared/receipt_matching.js classifyReceiptEmail).
+    const hiddenSql = "(parse_status IN ('gmail_verify', 'not_receipt')" + (cols.has("dismissed") ? " OR COALESCE(dismissed, 0) = 1" : "") + ")";
     const showHidden = url.searchParams.get("hidden") === "1";
     const rows = await dbAll(
       env.DB,
@@ -3131,7 +3133,7 @@ async function getReceipts(req, url, env) {
       if (list.some((m) => m.status === "accepted")) row.match_status = "matched";
       else if (list.some((m) => m.status === "suggested")) row.match_status = "suggested";
       else if (list.some((m) => m.status === "ambiguous")) row.match_status = "ambiguous";
-      else row.match_status = (row.parse_status === "gmail_verify" || row.parse_status === "no_amount") ? row.parse_status : "unmatched";
+      else row.match_status = (row.parse_status === "gmail_verify" || row.parse_status === "no_amount" || row.parse_status === "not_receipt") ? row.parse_status : "unmatched";
     }
     if (matchTable) await explainUnmatchedReceipts(env.DB, (rows || []).filter((r) => r.match_status === "unmatched" || r.match_status === "no_amount"));
     return jsonRes({ ready: true, receipts: rows || [], total, hidden: hiddenCount, dismiss_ready: cols.has("dismissed") });
@@ -3175,7 +3177,11 @@ async function postReceiptDismiss(req, env) {
   if (!cols.size) return jsonRes({ error: "receipts-unready" }, 503);
   if (!cols.has("dismissed")) return jsonRes({ error: "receipt-dismiss-migration" }, 503);
   const dismissed = body.value.dismissed;
-  const res = await dbRun(env.DB, "UPDATE receipt_messages SET dismissed = ?, dismissed_at = ? WHERE id = ?",
+  // Bringing back an email that was judged "not a receipt" makes it a receipt for good
+  // ("owner_kept": never judged again). An amount it had stays; none becomes no_amount later.
+  const res = await dbRun(env.DB, "UPDATE receipt_messages SET dismissed = ?, dismissed_at = ?"
+    + (dismissed ? "" : ", parse_status = CASE WHEN parse_status = 'not_receipt' THEN 'owner_kept' ELSE parse_status END")
+    + " WHERE id = ?",
     [dismissed ? 1 : 0, dismissed ? isoNow() : null, id]);
   if (!dbChanges(res)) return jsonRes({ error: "not-found" }, 404);
   if (dismissed) {

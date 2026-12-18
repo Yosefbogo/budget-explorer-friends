@@ -162,8 +162,16 @@ export async function reparseStoredReceipts(env) {
   const rows = await dbAll(db, "SELECT * FROM receipt_messages ORDER BY id");
   const notes = [];
   let updated = 0;
+  // A receipt the owner matched to a charge is a receipt; it is never moved out.
+  let confirmed = new Set();
+  try {
+    confirmed = new Set((await dbAll(db, "SELECT receipt_id FROM receipt_matches WHERE status = 'accepted'")).map((r) => r.receipt_id));
+  } catch (e) {
+    if (!/no such table/i.test(String(e && e.message || e))) throw e;
+  }
   for (const row of rows) {
     const next = reparseStoredReceipt(row);
+    if (next.parse_status === "not_receipt" && row.parse_status !== "not_receipt" && confirmed.has(row.id)) continue;
     if (next.reparse_note) notes.push({ id: row.id, note: next.reparse_note, subject: row.subject });
     if (!next.changed) continue;
     const sets = [];
