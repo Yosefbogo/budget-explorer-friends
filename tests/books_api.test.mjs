@@ -60,6 +60,7 @@ globalThis.fetch = async (url, init) => {
 // results: answers with the "spent" figure it was given plus one made-up amount, which
 // the Worker must strike out.
 let chatToolPlan = [["get_totals", { from: "2026-11-01", to: "2026-11-30" }]];
+let chatAnswerExtra = "";
 function chatFake(body) {
   const last = body.messages[body.messages.length - 1];
   const reply = (content, stop) => new Response(JSON.stringify({
@@ -71,7 +72,7 @@ function chatFake(body) {
   }
   const first = JSON.parse(last.content[0].content);
   const spent = first.spent || "$0.00";
-  return reply([{ type: "text", text: "You spent " + spent + " in November.\n- That is $999.99 more than usual (+37%)." }], "end_turn");
+  return reply([{ type: "text", text: "You spent " + spent + " in November.\n- That is $999.99 more than usual (+37%)." + chatAnswerExtra }], "end_turn");
 }
 
 const { default: app } = await import(pathToFileURL(workerPath).href);
@@ -1677,7 +1678,26 @@ INSERT INTO transactions VALUES ('st_oct', 'acc_demo', '2026-10-20', '2026-10-20
   check("Ask compares months in code", byCat.total === toolResult.spent && byCat["2026-10_total"] === "$30.00" && groc && groc["2026-10"] === "$30.00" && groc.change === "+$23.00" && groc.change_pct === "+77%", results[1].content);
   const search = JSON.parse(results[4].content);
   check("Ask search returns rows (largest first) and totals for all matches", search.transactions.length === 3 && search.transactions[0].amount === "$42.18" && search.transactions[0].direction === "money out" && search.totals_for_all_matching.spent === "$103.18", results[4].content);
+  check("Ask lists the charges it looked at, made by code", all.json.rows.length === 3 && all.json.rows[0].amount === "$42.18" && all.json.rows[0].id && all.json.rows[0].money_in === false && all.json.more_rows === 0, JSON.stringify(all.json.rows));
+  // Follow-ups: the "Next:" line leaves the answer; a follow-up with a number is dropped.
   chatToolPlan = [["get_totals", { from: "2026-11-01", to: "2026-11-30" }]];
+  chatAnswerExtra = "\nNext: Which stores? | Compare to $5 last year | Set a budget for it | which stores?";
+  const fu = await ask(chatEnv, q);
+  chatAnswerExtra = "";
+  check("Ask returns follow-ups without the Next line or numbers", fu.status === 200 && JSON.stringify(fu.json.followups) === JSON.stringify(["Which stores?", "Set a budget for it"]) && !/Next:/.test(fu.json.text) && !fu.json.parts.some((p) => (p.text || "").includes("Next")) && fu.json.removed === 2, JSON.stringify(fu.json));
+  check("Ask shows no charge rows when it searched nothing", Array.isArray(fu.json.rows) && fu.json.rows.length === 0);
+  // Starters: live facts made by code, no model call.
+  const nS = anthropicCalls.length;
+  const starters = await call("/api/books/ask/starters", chatEnv, { token: TOKEN });
+  const sc = (id) => (starters.json.cards || []).find((c) => c.id === id);
+  check("Starters need sign-in", (await call("/api/books/ask/starters", chatEnv, {})).status === 403);
+  check("Starters call no model", anthropicCalls.length === nS);
+  const tMonth = starters.json.today && starters.json.today.slice(0, 7);
+  const mt = tMonth ? (await call("/api/books/transactions?summary=1&from=" + tMonth + "-01&to=" + starters.json.today, chatEnv, { token: TOKEN })).json.summary : null;
+  check("Starters show this month's spending from the same totals as Transactions", starters.status === 200 && sc("month") && mt && sc("month").value === usd(mt.spent), starters.text.slice(0, 600));
+  const unc = (await call("/api/books/transactions?uncategorized=1&limit=1&from=2026-08-04", chatEnv, { token: TOKEN })).json.total;
+  check("Starters count charges that need a category", unc > 0 ? sc("file") && sc("file").value === (unc === 1 ? "1 charge" : unc + " charges") && /suggest a category/.test(sc("file").prompt) : !sc("file"), JSON.stringify(sc("file")) + " " + unc);
+  check("Every starter has a question and no more than six show", starters.json.cards.length <= 6 && starters.json.cards.every((c) => c.prompt && c.label && c.value));
   const capped = await ask({ ...chatEnv, AI_CHAT_MONTHLY_LIMIT_USD: "0.000001" }, q);
   check("Ask stops at the monthly limit", capped.status === 429 && capped.json.error === "ai-chat-limit", capped.status + " " + capped.text.slice(0, 200));
   const after = aiDb.sqlite.prepare("SELECT COUNT(*) AS n, group_concat(transaction_id || category, ',') AS s FROM transactions").get();
@@ -1795,7 +1815,9 @@ INSERT INTO transactions VALUES ('st_oct', 'acc_demo', '2026-10-20', '2026-10-20
     const s1 = await save("chat-aaaa-1111", [
       { role: "user", text: "How much on groceries in November?" },
       { role: "assistant", text: "You spent $412.50.", parts: [{ text: "You spent " }, { figure: "$412.50" }, { text: "." }], cost: 0.004, model: "Claude Haiku", secret: "x",
-        proposals: [{ id: "11111111-2222-3333-4444-555555555555", kind: "category", title: "File 2 transactions", details: ["a"], status: "busy", token: "zzz" }] },
+        proposals: [{ id: "11111111-2222-3333-4444-555555555555", kind: "category", title: "File 2 transactions", details: ["a"], status: "busy", token: "zzz" }],
+        followups: ["Which stores?", 7], looked: ["get_totals", "Bad Name!"], more_rows: 4,
+        rows: [{ id: "tx_market", date: "2026-11-02", merchant: "North Market", amount: "$42.18", category: "Groceries", extra: "x" }, { date: "no id" }] },
     ]);
     check("History saves a chat with its first question as the title", s1.status === 200 && s1.json.title === "How much on groceries in November?" && s1.json.count === 2, s1.text);
     await save("chat-bbbb-2222", [{ role: "user", text: "Net worth?" }]);
@@ -1805,6 +1827,7 @@ INSERT INTO transactions VALUES ('st_oct', 'acc_demo', '2026-10-20', '2026-10-20
     const a2 = opened.json.messages && opened.json.messages[1];
     check("History opens a chat with its answer, figures and cards", opened.status === 200 && a2 && a2.parts[1].figure === "$412.50" && a2.cost === 0.004 && a2.proposals[0].title === "File 2 transactions", opened.text);
     check("History keeps only known fields; a card left saving comes back unconfirmed", !("secret" in a2) && !("token" in a2.proposals[0]) && a2.proposals[0].status === "pending");
+    check("History keeps follow-ups, what was checked and the charge rows", JSON.stringify(a2.followups) === '["Which stores?"]' && JSON.stringify(a2.looked) === '["get_totals"]' && a2.rows.length === 1 && a2.rows[0].amount === "$42.18" && !("extra" in a2.rows[0]) && a2.more_rows === 4, JSON.stringify(a2));
     await save("chat-aaaa-1111", [{ role: "user", text: "How much on groceries in November?" }, { role: "assistant", text: "You spent $412.50." }, { role: "user", text: "And December?" }]);
     const l2 = await list();
     check("History: adding to a chat moves it to the top", l2[0].id === "chat-aaaa-1111" && l2[0].count === 3 && l2.length === 2, JSON.stringify(l2));

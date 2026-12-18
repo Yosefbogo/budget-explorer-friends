@@ -724,6 +724,7 @@ async function handleBooks(req, env, url) {
     if (path === "/api/books/ai-test" && method === "GET") return await getAiTest(req, env);
     if (path === "/api/books/ask" && method === "POST") return await postAiChat(req, env);
     if (path === "/api/books/ask" && method === "GET") return await getAiChat(req, env);
+    if (path === "/api/books/ask/starters" && method === "GET") return await getAiChatStarters(req, env);
     if (path === "/api/books/ask/engine" && method === "POST") return await postAiEngine(req, env);
     if (path === "/api/books/ask/confirm" && method === "POST") return await postAiChatConfirm(req, env);
     if (path === "/api/books/ask/undo" && method === "POST") return await postAiChatUndo(req, env);
