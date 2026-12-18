@@ -185,3 +185,31 @@ export function searchWithEmail(search: string, id: number | null): string {
   const s = p.toString();
   return s ? "?" + s : "";
 }
+
+// Receipts page tabs (2026-12-18 revamp). "review": a suggested or several possible charges,
+// waiting for the owner; "none": no charge found yet; "matched": linked to a charge.
+export type InboxTab = "review" | "none" | "matched" | "all";
+
+export function tabOf(row: InboxReceipt): Exclude<InboxTab, "all"> | null {
+  const k = chipKind(row);
+  if (k === "suggested" || k === "ambiguous") return "review";
+  if (k === "matched") return "matched";
+  if (k === "unmatched") return "none";
+  return null; // setup mail or deleted: only under "Deleted and hidden"
+}
+
+export function inTab(row: InboxReceipt, tab: InboxTab): boolean {
+  return tab === "all" || tabOf(row) === tab;
+}
+
+export function tabCounts(rows: InboxReceipt[]): Record<InboxTab, number> {
+  const out: Record<InboxTab, number> = { review: 0, none: 0, matched: 0, all: rows.length };
+  for (const r of rows) { const t = tabOf(r); if (t) out[t] += 1; }
+  return out;
+}
+
+// The ET day a receipt arrived (YYYY-MM-DD), for the day headers. "" when unknown.
+export function receivedDay(iso?: string | null): string {
+  const d = parseWhen(iso);
+  return d ? etParts(d).ymd : "";
+}

@@ -53,5 +53,21 @@ check("empty search matches all", m.matchesQuery(zelle, "  "));
 check("email id from search", m.emailIdFromSearch("?email=12") === 12 && m.emailIdFromSearch("") === null && m.emailIdFromSearch("?email=abc") === null);
 check("search with email keeps other params", m.searchWithEmail("?section=x", 5) === "?section=x&email=5" && m.searchWithEmail("?email=5&section=x", null) === "?section=x");
 
+// Tabs (2026-12-18 revamp).
+{
+  const sug = { id: 1, matches: [{ transaction_id: "t1", status: "suggested" }] };
+  const amb = { id: 2, matches: [{ transaction_id: "t1", status: "ambiguous" }, { transaction_id: "t2", status: "ambiguous" }] };
+  const done = { id: 3, matches: [{ transaction_id: "t3", status: "accepted" }] };
+  const none = { id: 4, matches: [] };
+  const turnedDown = { id: 5, matches: [{ transaction_id: "t4", status: "rejected" }] };
+  const setup = { id: 6, parse_status: "gmail_verify", matches: [] };
+  check("tabs: suggested and several-charges rows wait in To review", m.tabOf(sug) === "review" && m.tabOf(amb) === "review");
+  check("tabs: matched and no-match rows", m.tabOf(done) === "matched" && m.tabOf(none) === "none" && m.tabOf(turnedDown) === "none");
+  check("tabs: setup mail is in no tab", m.tabOf(setup) === null && !m.inTab(setup, "review") && m.inTab(setup, "all"));
+  const c = m.tabCounts([sug, amb, done, none, turnedDown]);
+  check("tabs: counts", c.review === 2 && c.matched === 1 && c.none === 2 && c.all === 5, JSON.stringify(c));
+  check("received day is the Eastern day", m.receivedDay("2026-12-18T03:30:00Z") === "2026-12-17" && m.receivedDay("2026-12-18") === "2026-12-18" && m.receivedDay("") === "");
+}
+
 if (failed) { console.error(failed + " failed"); process.exit(1); }
 console.log("\nAll receipts inbox tests passed.");
