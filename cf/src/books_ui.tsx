@@ -2,6 +2,7 @@
 // Each page lives in its own file under cf/src/live/ and starts with <PageHeader>
 // (cf/src/live/ui.tsx). The old sheet dashboard is template.tsx, not this file.
 import { Toaster } from "./live/toast";
+import HiddenBar from "./live/HiddenBar";
 import React, { useEffect, useState } from "react";
 import { api, apiBase } from "./live/api";
 import { ACCENT, Icon } from "./live/ui";
@@ -192,6 +193,8 @@ export default function BooksApp() {
           <button type="button" aria-label="Close" onClick={() => setAiFiled(0)} style={{ border: 0, background: "transparent", color: "var(--text2)", fontSize: 20, width: 36, height: 36, cursor: "pointer" }}>×</button>
         </div>
       ) : null}
+      {/* Hide for now: pages that leave hidden charges out of their lists and totals. */}
+      {current.id === "snapshot" || current.id === "ledger" || current.id === "stats" ? <HiddenBar /> : null}
       <React.Fragment key={current.id + ":" + refresh}>{current.render()}</React.Fragment>
       <Toaster />
     </section>

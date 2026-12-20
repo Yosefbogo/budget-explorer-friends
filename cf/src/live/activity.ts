@@ -1,7 +1,8 @@
 // Shared data for Snapshot, Trends and Income: every stored transaction in a compact
 // form, loaded once per page from /api/books/activity. Amounts are turned into the
 // old dashboard's sign here (negative = money out) so its arithmetic ports directly.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useHidden } from "./hidden";
 import { api, explain, onWrite } from "./api";
 import { Account, Cat } from "./ui";
 import { START_DATE } from "./config";
@@ -120,7 +121,15 @@ export function useActivity(): { data: Activity | null; err: string; loading: bo
     setErr("");
     setVersion((n) => n + 1);
   };
-  return { data, err, loading, refresh };
+  // "Hide for now" (hidden.ts): the charges hidden on this phone leave every page built on
+  // this data. Only whole rows are dropped; each row's kind still comes from the server.
+  const hidden = useHidden();
+  const shown = useMemo(() => {
+    if (!data || !hidden.length) return data;
+    const drop = new Set(hidden.map((x) => x.id));
+    return { ...data, items: data.items.filter((it) => !drop.has(it.id)) };
+  }, [data, hidden]);
+  return { data: shown, err, loading, refresh };
 }
 
 // Same grouping as /api/books/stats, so the Trends chart toggles do not ask the server again.

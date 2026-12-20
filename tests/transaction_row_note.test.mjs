@@ -67,6 +67,14 @@ check("archiving shows Undo in the pop-up", /showToast\(said, \{ label: "Undo", 
 check("a charge opened from Receipts or Ask shows the rule and income offers in its sheet", /notices=\{actions\.ruleOffer \|\| actions\.incomeOffer \? <ActionNotices actions=\{actions\} \/> : null\}/.test(src) && /data-sheet-notices/.test(src));
 check("a note save keeps its own line and gets no pop-up", /change\.note !== undefined && Object\.keys\(change\)\.length === 1/.test(src));
 check("the old sticky Saved banner is gone from lists", !/<Banner text=\{actions\.message\}/.test(src) && !/<Banner text=\{actions\.message\}/.test(readFileSync(join(root, "cf/src/live/ArchivePage.tsx"), "utf8")));
+const hiddenSrc = readFileSync(join(root, "cf/src/live/hidden.ts"), "utf8");
+const actSrc = readFileSync(join(root, "cf/src/live/activity.ts"), "utf8");
+const txPageSrc = readFileSync(join(root, "cf/src/live/TransactionsPage.tsx"), "utf8");
+check("Hide for now is kept on this phone only (localStorage), never sent as a write", /localStorage\.setItem\(KEY/.test(hiddenSrc) && !/api\(/.test(hiddenSrc));
+check("Snapshot, Stats and Income drop hidden rows from the shared activity", /items: data\.items\.filter\(\(it\) => !drop\.has\(it\.id\)\)/.test(actSrc));
+check("Transactions sends hidden ids to the server so its totals leave them out", /p\.set\("hide", hide\.join\(","\)\)/.test(txPageSrc) && /data-hide-selected/.test(txPageSrc));
+check("a charge's sheet offers Hide for now, and Show again once hidden", /data-hide-for-now="hide"/.test(src) && /data-hide-for-now="shown"/.test(src));
+check("the reminder bar shows on Snapshot, Transactions and Stats", /current\.id === "snapshot" \|\| current\.id === "ledger" \|\| current\.id === "stats" \? <HiddenBar \/>/.test(uiSrc));
 check("arrow turns around while the note is open", /transform: hasNote && noteOpen \? "rotate\(180deg\)" : "none"/.test(src));
 check("inline note shows under the row, aligned with the merchant name (44px past the icon, 0 on Stats)",
   /\{hasNote && noteOpen \? \(\s*<div data-inline-note style=\{\{ paddingLeft: hideCategory \? 0 : 44/.test(src));

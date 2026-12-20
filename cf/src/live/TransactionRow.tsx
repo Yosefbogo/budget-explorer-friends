@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, apiBase, explain } from "./api";
 import { showToast } from "./toast";
+import { hideCharges, unhideCharges, useHidden } from "./hidden";
 import { invalidateActivity } from "./activity";
 import { INCOME_SOURCES, applySiteSettings, rememberSiteSettings } from "./config";
 import { accountDisplayName, amountLabel, prettyDate, usd } from "./format";
@@ -605,6 +606,7 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
   notices?: React.ReactNode; // the rule and income offers, when the sheet is opened outside a list (Receipts, Ask)
 }) {
   const [note, setNote] = useState(tx.note || "");
+  const hidden = useHidden().some((x) => x.id === tx.transaction_id);
   // "Note saved ✓" for a few seconds after Save note, so the button doesn't just vanish.
   const [noteSaved, setNoteSaved] = useState(false);
   useEffect(() => {
@@ -680,12 +682,21 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
         </div>
       ) : null}
 
-      {(archiveLabel || attention) ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 20, paddingTop: 12, borderTop: "1px solid var(--hairline)" }}>
-          {archiveLabel ? <button type="button" style={btn} disabled={actions.busy} onClick={() => { actions.setArchived([tx.transaction_id], !tx.archived); onClose(); }}>{archiveLabel}</button> : null}
-          {attention ? <button type="button" style={linkBtn} disabled={actions.busy} onClick={() => { actions.dismiss(tx.transaction_id); onClose(); }}>Remove from Needs attention</button> : null}
-        </div>
-      ) : null}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 20, paddingTop: 12, borderTop: "1px solid var(--hairline)" }}>
+        {/* Hide for now: off this phone's lists and totals until Show all; the books don't change. */}
+        {hidden ? (
+          <button type="button" style={btn} data-hide-for-now="shown" onClick={() => { unhideCharges([tx.transaction_id]); showToast("Showing it again."); }}>Show again</button>
+        ) : (
+          <button type="button" style={btn} data-hide-for-now="hide" onClick={() => {
+            const id = tx.transaction_id;
+            if (!hideCharges([{ id, merchant, amount: Number(tx.amount) || 0, date: tx.date || "" }])) { showToast("Couldn't hide it: up to 300 charges can be hidden at once."); return; }
+            onClose();
+            showToast("Hidden for now. Totals leave it out until you tap Show all.", { label: "Undo", run: () => unhideCharges([id]) });
+          }}>Hide for now</button>
+        )}
+        {archiveLabel ? <button type="button" style={btn} disabled={actions.busy} onClick={() => { actions.setArchived([tx.transaction_id], !tx.archived); onClose(); }}>{archiveLabel}</button> : null}
+        {attention ? <button type="button" style={linkBtn} disabled={actions.busy} onClick={() => { actions.dismiss(tx.transaction_id); onClose(); }}>Remove from Needs attention</button> : null}
+      </div>
     </BottomSheet>
   );
 }

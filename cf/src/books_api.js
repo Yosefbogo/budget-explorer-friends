@@ -1069,6 +1069,8 @@ function typeSql(kind) {
   return { sql: "(CASE " + kind.sql + " WHEN 'spend' THEN 's' WHEN 'refund' THEN 'r' WHEN 'transfer' THEN 't' ELSE 'i' END)", binds: kind.binds };
 }
 
+const HIDE_FOR_NOW_MAX = 300;
+
 async function getTransactions(req, url, env, email) {
   const q = url.searchParams;
   const attention = q.get("attention") === "1";
@@ -1161,6 +1163,15 @@ async function getTransactions(req, url, env, email) {
   }
 
   if (q.get("uncategorized") === "1" && tCols.has("category")) add("", "(t.category IS NULL OR TRIM(t.category) = '')");
+  // "Hide for now" (owner's request 2026-12-20): ids the owner chose not to look at right now,
+  // kept on his phone only. They leave the list and every total and count here, the same as
+  // a filter; nothing is written. One bound value (a JSON list), so any number stays under
+  // D1's limit. A lookup of one transaction by id ignores it.
+  if (q.has("hide") && !q.has("transaction_id")) {
+    const hideIds = String(q.get("hide") || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (hideIds.length > HIDE_FOR_NOW_MAX || hideIds.some((x) => x.length > 200)) return jsonRes({ error: "bad-input" }, 400);
+    if (hideIds.length) add("", "t.transaction_id NOT IN (SELECT value FROM json_each(?))", [JSON.stringify(hideIds)]);
+  }
   // include_archived=1 adds archived rows to the list only. countedTxnFilters()
   // still drops them from Spent, Income, Net, and the facet queries.
   const includeArchived = q.get("include_archived") === "1" && hasCol(tCols, "archived");

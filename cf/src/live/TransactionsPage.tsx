@@ -6,6 +6,8 @@ import MonthPicker from "./MonthPicker";
 // shows what /api/books/transactions returns.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, apiBase, explain } from "./api";
+import { hiddenIds, hideCharges, unhideCharges, useHidden } from "./hidden";
+import { showToast } from "./toast";
 import TransactionRow, { ActionNotices, keepable, useTransactionActions } from "./TransactionRow";
 import { DayMove, useDayReorder } from "./useDayReorder";
 import { amountLabel, MONTHS, accountDisplayName, addDays, lastDayOfMonth, prettyDate, shiftMonth, thisMonth, tileStyle, todayISO, usd } from "./format";
@@ -142,6 +144,9 @@ function buildParams(f: Filters, search: string, sort: string): URLSearchParams 
   if (f.attention && f.preset !== "before-start") p.set("attention", "1");
   f.types.forEach((x) => p.append("type_filter", x));
   if (f.transactionId) p.set("transaction_id", f.transactionId);
+  // Charges hidden for now on this phone (hidden.ts) leave the list and the totals.
+  const hide = hiddenIds();
+  if (hide.length && !f.transactionId) p.set("hide", hide.join(","));
   p.set("sort", sort);
   return p;
 }
@@ -409,6 +414,25 @@ export default function TransactionsPage() {
   };
   const { list, drag } = useDayReorder(reorderEnabled && !savingOrder, saveOrder);
 
+  // Hide for now: the selected charges leave this list and its totals on this phone only.
+  const hideSelected = () => {
+    const picked = txns.filter((t) => selection.includes(t.transaction_id));
+    const n = hideCharges(picked.map((t) => ({ id: t.transaction_id, merchant: t.merchant || t.name || "", amount: Number(t.amount) || 0, date: t.date || "" })));
+    setSelecting(false);
+    setSelection([]);
+    const ids = picked.map((t) => t.transaction_id);
+    if (n) showToast((n === 1 ? "1 charge" : n + " charges") + " hidden for now.", { label: "Undo", run: () => unhideCharges(ids) });
+    else showToast("Couldn't hide more: up to 300 charges can be hidden at once. Show some again first.");
+  };
+  // Reload when charges are hidden or shown again (here, from a sheet, or from the bar).
+  const hiddenNow = useHidden();
+  const hiddenKey = hiddenNow.map((x) => x.id).join(",");
+  const firstHidden = useRef(true);
+  useEffect(() => {
+    if (firstHidden.current) { firstHidden.current = false; return; }
+    load(filters, q, sort);
+  }, [hiddenKey]);
+
   const archiveSelected = async () => {
     if (await actions.setArchived(selection, true, archiveReason)) {
       setSelecting(false);
@@ -538,7 +562,7 @@ export default function TransactionsPage() {
               <button type="button" aria-label="Close transaction actions" onClick={() => setMoreOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 19, border: 0, background: "transparent" }} />
               <div style={{ position: "absolute", top: "100%", right: 0, zIndex: 20, padding: 4, width: 184, borderRadius: 10, background: "var(--bg)", border: "1px solid var(--hairline)", boxShadow: "0 4px 16px rgba(0,0,0,.18)" }}>
                 <button type="button" autoFocus onKeyDown={e => { if (e.key === "Escape") setMoreOpen(false); }} onClick={() => { setMoreOpen(false); setSelecting(true); setSelection([]); }}
-                  style={{ width: "100%", minHeight: 44, textAlign: "left", padding: "0 10px", border: 0, borderRadius: 6, background: "transparent", color: "var(--text)", font: "inherit", cursor: "pointer" }}>Select transactions</button>
+                  style={{ width: "100%", minHeight: 44, textAlign: "left", padding: "0 10px", border: 0, borderRadius: 6, background: "transparent", color: "var(--text)", font: "inherit", cursor: "pointer" }}>Select to hide or archive</button>
               </div>
             </>}
           </div>
@@ -613,6 +637,10 @@ export default function TransactionsPage() {
           <button type="button" style={primary} disabled={!selection.length || loading || actions.busy} onClick={archiveSelected}>
             Archive selected{selection.length ? " (" + selection.length + ")" : ""}
           </button>
+          <button type="button" style={btn} data-hide-selected disabled={!selection.length || loading} onClick={hideSelected}>
+            Hide for now{selection.length ? " (" + selection.length + ")" : ""}
+          </button>
+          <button type="button" style={linkBtn} disabled={loading} onClick={() => setSelection(visibleTxns.filter((t) => !t.moved_out).slice(0, 200).map((t) => t.transaction_id))}>Select all shown</button>
         </div>
       )}
       {filtersOpen ? (
