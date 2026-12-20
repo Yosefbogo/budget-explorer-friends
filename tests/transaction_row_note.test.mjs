@@ -57,6 +57,16 @@ check("right-side tap stops there (no Details) and toggles the note",
 check("left side opens Details", /onKeyDown=\{reorderKeys\} onClick=\{openDetails\}/.test(src) && /const openDetails = \(\) => \{ actions\.setSwipedId\(""\); setSheet\("details"\); \};/.test(src));
 check("Save note shows \"Note saved\" only after the save worked", /if \(await actions\.save\(tx, \{ note \}\)\) setNoteSaved\(true\)/.test(src) && /data-note-saved[\s\S]{0,300}"Note saved"/.test(src));
 check("the saved message goes away after a few seconds or when typing again", /setTimeout\(\(\) => setNoteSaved\(false\), 2500\)/.test(src) && /setNote\(e\.target\.value\); setNoteSaved\(false\);/.test(src));
+const toastSrc = readFileSync(join(root, "cf/src/live/toast.tsx"), "utf8");
+const uiSrc = readFileSync(join(root, "cf/src/books_ui.tsx"), "utf8");
+check("the Saved pop-up is mounted once in the app and fades on its own", /<Toaster \/>/.test(uiSrc) && /toast\.ms \|\| \(toast\.action \? 6000 : 2500\)/.test(toastSrc));
+check("the pop-up sits above the tabs and above open sheets", /bottom: "calc\(var\(--bx-nav-h, 0px\) \+ 12px\)", zIndex: 10000/.test(toastSrc));
+check("every save shows a pop-up that says what changed", /"Filed as " \+ change\.category/.test(src) && /"Counts in " \+ monthName\(change\.budget_month, true\)/.test(src) && /showToast\(said\);/.test(src));
+check("the rule offer rides on the pop-up, only after a category change", /response\.rule_offer && change\.category !== undefined && !change\.always/.test(src) && /label: "Make it a rule", run: \(\) => \{ setRuleOffer\(null\); save\(offer\.tx, \{ category: offer\.category, always: true \}\); \}/.test(src));
+check("archiving shows Undo in the pop-up", /showToast\(said, \{ label: "Undo", run: \(\) => \{ setArchived\(ids, false\); \} \}\)/.test(src));
+check("a charge opened from Receipts or Ask shows the rule and income offers in its sheet", /notices=\{actions\.ruleOffer \|\| actions\.incomeOffer \? <ActionNotices actions=\{actions\} \/> : null\}/.test(src) && /data-sheet-notices/.test(src));
+check("a note save keeps its own line and gets no pop-up", /change\.note !== undefined && Object\.keys\(change\)\.length === 1/.test(src));
+check("the old sticky Saved banner is gone from lists", !/<Banner text=\{actions\.message\}/.test(src) && !/<Banner text=\{actions\.message\}/.test(readFileSync(join(root, "cf/src/live/ArchivePage.tsx"), "utf8")));
 check("arrow turns around while the note is open", /transform: hasNote && noteOpen \? "rotate\(180deg\)" : "none"/.test(src));
 check("inline note shows under the row, aligned with the merchant name (44px past the icon, 0 on Stats)",
   /\{hasNote && noteOpen \? \(\s*<div data-inline-note style=\{\{ paddingLeft: hideCategory \? 0 : 44/.test(src));

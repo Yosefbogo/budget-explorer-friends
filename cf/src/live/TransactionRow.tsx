@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, apiBase, explain } from "./api";
+import { showToast } from "./toast";
 import { invalidateActivity } from "./activity";
 import { INCOME_SOURCES, applySiteSettings, rememberSiteSettings } from "./config";
 import { accountDisplayName, amountLabel, prettyDate, usd } from "./format";
@@ -402,11 +403,27 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
       return next;
     });
     setSwipedId("");
-    setMessage(change.always && response.rule_id == null
+    const said = change.always && response.rule_id == null
       ? "Category saved. The merchant rule could not be saved."
-      : change.always ? "Category saved and remembered for this merchant." : "Saved.");
-    setRuleOffer(response.rule_offer && !change.always ? { tx, merchant: response.rule_offer.merchant, category: response.rule_offer.category } : null);
-    setIncomeOffer(response.income_offer ? response.income_offer : null);
+      : change.always ? "Category saved and remembered for this merchant."
+      : change.category !== undefined ? "Filed as " + change.category + "."
+      : change.budget_month !== undefined ? (change.budget_month ? "Counts in " + monthName(change.budget_month, true) + " now." : "Counts in the bank's month now.")
+      : change.income_source !== undefined ? (change.income_source ? "Income source saved." : "Income source cleared.")
+      : "Saved.";
+    setMessage(said);
+    const offer = response.rule_offer && change.category !== undefined && !change.always ? { tx, merchant: response.rule_offer.merchant, category: response.rule_offer.category } : null;
+    const income: IncomeOffer | null = response.income_offer ? response.income_offer : null;
+    setRuleOffer(offer);
+    setIncomeOffer(income);
+    // The pop-up carries the offer, so it is seen wherever the charge was opened from.
+    if (offer) {
+      showToast(said + " Always file " + offer.merchant + " as " + offer.category + "?", { label: "Make it a rule", run: () => { setRuleOffer(null); save(offer.tx, { category: offer.category, always: true }); } }, 8000);
+    } else if (income) {
+      showToast(income.count + " deposits of exactly " + usd(income.amount) + " from " + income.payer + " are " + income.source + ". File the next ones automatically?", { label: "Do it", run: () => { depositRule(income.transaction_id); } }, 8000);
+    } else if (!(change.note !== undefined && Object.keys(change).length === 1)) {
+      // A note shows its own "Note saved" line in the box, so it gets no pop-up.
+      showToast(said);
+    }
     invalidateActivity();
     onChange({ tx, change });
   });
@@ -416,7 +433,10 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     setSwipedId("");
     setOpenId("");
     setArchivedIds(archived && result.changed ? ids : []);
-    setMessage(archiveResultMessage(result.changed, archived));
+    const said = archiveResultMessage(result.changed, archived);
+    setMessage(said);
+    if (archived && result.changed) showToast(said, { label: "Undo", run: () => { setArchived(ids, false); } });
+    else showToast(said);
     invalidateActivity();
     onChange(undefined, true);
   });
@@ -425,7 +445,7 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     await api("/api/books/review/skip", { transaction_id: id });
     setDismissedId(id);
     setDismissedRows((ids) => [...ids, id]);
-    setMessage("Removed from Needs attention.");
+    setMessage("Removed from Needs attention."); showToast("Removed from Needs attention.");
     onChange();
   });
 
@@ -433,7 +453,7 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     await api("/api/books/review/unskip", { transaction_id: dismissedId });
     setDismissedRows((ids) => ids.filter((id) => id !== dismissedId));
     setDismissedId("");
-    setMessage("Returned to Needs attention.");
+    setMessage("Returned to Needs attention."); showToast("Returned to Needs attention.");
     onChange();
   });
 
@@ -441,7 +461,7 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     await api("/api/books/review/unskip", { all: true });
     setDismissedRows([]);
     setDismissedId("");
-    setMessage("Dismissed transactions returned to Needs attention.");
+    setMessage("Dismissed transactions returned to Needs attention."); showToast("Dismissed transactions returned to Needs attention.");
     onChange();
   });
 
@@ -478,6 +498,7 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     tx.receipt_match = next.find((m: any) => m.status === "accepted") || next[0] || null;
     onChange();
     setMessage(status === "accepted" ? "Receipt matched." : "Receipt match dismissed.");
+    showToast(status === "accepted" ? "Receipt matched." : "Receipt match dismissed.");
     try {
       await api("/api/books/receipts/matches", { receipt_id: match.receipt_id, transaction_id: tx.transaction_id, status });
       invalidateActivity();
@@ -497,6 +518,7 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     const result = await api("/api/books/ai-file/confirm", { ids });
     setRuleOffer(null);
     setMessage(result.changed === 1 ? "1 charge kept as filed." : result.changed + " charges kept as filed.");
+    showToast(result.changed === 1 ? "1 charge kept as filed." : result.changed + " charges kept as filed.");
     invalidateActivity();
     onChange();
   });
@@ -511,7 +533,9 @@ export function useTransactionActions(onChange: (update?: TransactionUpdate, arc
     setIncomeOffer(null);
     const r = await api("/api/books/rules/from-deposit", { transaction_id: transactionId });
     const filed = r.applied && r.applied.labeled ? " " + (r.applied.labeled === 1 ? "1 waiting deposit" : r.applied.labeled + " waiting deposits") + " filed now." : "";
-    setMessage("Done. Every deposit of exactly " + usd(r.amount) + " from " + r.payer + " will be filed as Income · " + r.source + " automatically." + filed);
+    const said = "Done. Every deposit of exactly " + usd(r.amount) + " from " + r.payer + " will be filed as Income · " + r.source + " automatically." + filed;
+    setMessage(said);
+    showToast(said, undefined, 5000);
     if (r.applied && r.applied.labeled) { invalidateActivity(); onChange(undefined, true); }
   });
   return { openId, setOpenId, swipedId, setSwipedId, busy, error, message, dismissedId, dismissedRows, save, setArchived, archivedIds, undoArchive, dismiss, undo, restoreDismissed, suggesting, suggestions, unsuggested, suggest, setReceiptMatch, confirmAi, ruleOffer, setRuleOffer, acceptRule, incomeOffer, setIncomeOffer, depositRule };
@@ -575,9 +599,10 @@ function ReceiptEmailChip(props: { tx: Txn; actions: Actions; openReceipt?: (rec
   );
 }
 
-function DetailsSheet({ tx, categories, account, actions, attention, archiveLabel, onCategory, onClose, openReceipt }: {
+function DetailsSheet({ tx, categories, account, actions, attention, archiveLabel, onCategory, onClose, openReceipt, notices }: {
   tx: Txn; categories: Cat[]; account?: string; actions: Actions; attention: boolean; archiveLabel?: string; onCategory: () => void; onClose: () => void;
   openReceipt?: (receiptId: number) => void;
+  notices?: React.ReactNode; // the rule and income offers, when the sheet is opened outside a list (Receipts, Ask)
 }) {
   const [note, setNote] = useState(tx.note || "");
   // "Note saved ✓" for a few seconds after Save note, so the button doesn't just vanish.
@@ -597,6 +622,7 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
   return (
     <BottomSheet title={merchant} wrapTitle onClose={onClose}>
       {actions.error ? <Banner text={actions.error} /> : null}
+      {notices ? <div data-sheet-notices style={{ display: "grid", gap: 8, marginBottom: 10 }}>{notices}</div> : null}
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline" }}>
         <span style={{ color: "var(--text2)", fontSize: 14 }}>{[prettyDate(tx.date), account, tx.pending ? "Pending" : "", tx.archived ? "Archived" : ""].filter(Boolean).join(" · ")}</span>
         <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 650, fontSize: 18, color: amount.color, whiteSpace: "nowrap" }}>{amount.text}</span>
@@ -701,7 +727,8 @@ export function TransactionSheet(props: { transactionId: string; onClose: () => 
   }
   return <DetailsSheet tx={tx} categories={cats} account={account} actions={actions} attention={false}
     archiveLabel={tx.archived !== undefined ? (tx.archived ? "Unarchive" : "Archive") : undefined}
-    onCategory={() => setView("category")} onClose={props.onClose} openReceipt={props.openReceipt} />;
+    onCategory={() => setView("category")} onClose={props.onClose} openReceipt={props.openReceipt}
+    notices={actions.ruleOffer || actions.incomeOffer ? <ActionNotices actions={actions} /> : null} />;
 }
 
 // Rows "Looks right: keep all" confirms: an AI pick, or a flagged row that already has a category.
@@ -848,7 +875,6 @@ export function ActionNotices({ actions }: { actions: Actions }) {
   const income = actions.incomeOffer;
   return (
     <>
-      <Banner text={actions.message} tone="quiet" />
       {actions.archivedIds.length ? <button type="button" style={linkBtn} disabled={actions.busy} onClick={actions.undoArchive}>Undo archive</button> : null}
       {offer ? (
         <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", border: "1px solid var(--hairline)", borderRadius: 12, background: "var(--surface)" }}>

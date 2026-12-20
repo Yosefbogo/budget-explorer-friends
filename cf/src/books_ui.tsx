@@ -1,6 +1,7 @@
 // Live app shell (/budget/): the page tabs and simple client-side routing.
 // Each page lives in its own file under cf/src/live/ and starts with <PageHeader>
 // (cf/src/live/ui.tsx). The old sheet dashboard is template.tsx, not this file.
+import { Toaster } from "./live/toast";
 import React, { useEffect, useState } from "react";
 import { api, apiBase } from "./live/api";
 import { ACCENT, Icon } from "./live/ui";
@@ -192,6 +193,7 @@ export default function BooksApp() {
         </div>
       ) : null}
       <React.Fragment key={current.id + ":" + refresh}>{current.render()}</React.Fragment>
+      <Toaster />
     </section>
   );
 }

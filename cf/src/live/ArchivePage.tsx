@@ -126,7 +126,6 @@ export default function ArchivePage() {
       <PageHeader title="Archive" sub="Archived transactions are kept here. Unarchive a transaction to return it to the books." />
       <Banner text={error} />
       <Banner text={actions.error} />
-      <Banner text={actions.message} tone="quiet" />
       {actions.archivedIds.length ? <button type="button" style={linkBtn} disabled={actions.busy} onClick={actions.undoArchive}>Undo archive</button> : null}
       <Banner text={helperText} />
       {!data && loading && <Loading />}
