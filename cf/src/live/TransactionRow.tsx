@@ -580,6 +580,13 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
   openReceipt?: (receiptId: number) => void;
 }) {
   const [note, setNote] = useState(tx.note || "");
+  // "Note saved ✓" for a few seconds after Save note, so the button doesn't just vanish.
+  const [noteSaved, setNoteSaved] = useState(false);
+  useEffect(() => {
+    if (!noteSaved) return;
+    const t = setTimeout(() => setNoteSaved(false), 2500);
+    return () => clearTimeout(t);
+  }, [noteSaved]);
   const [sourceDraft, setSourceDraft] = useState<string | null>(null);
   const [customSource, setCustomSource] = useState(false);
   const sourceValue = sourceDraft ?? tx.income_source ?? "";
@@ -609,12 +616,16 @@ function DetailsSheet({ tx, categories, account, actions, attention, archiveLabe
       {receiptMatchesOf(tx).length ? <><span style={label}>Email receipt</span><ReceiptEmailChip tx={tx} actions={actions} openReceipt={openReceipt} /></> : null}
 
       <label style={label} htmlFor={"note-" + tx.transaction_id}>Note</label>
-      <textarea id={"note-" + tx.transaction_id} value={note} maxLength={500} rows={3} placeholder="Add a note" onChange={(e) => setNote(e.target.value)}
+      <textarea id={"note-" + tx.transaction_id} value={note} maxLength={500} rows={3} placeholder="Add a note" onChange={(e) => { setNote(e.target.value); setNoteSaved(false); }}
         style={{ ...field, height: "auto", minHeight: 76, padding: "10px 12px", resize: "vertical" }} />
       {note !== (tx.note || "") ? (
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button type="button" style={primary} disabled={actions.busy} onClick={() => actions.save(tx, { note })}>Save note</button>
+          <button type="button" style={primary} disabled={actions.busy} onClick={async () => { if (await actions.save(tx, { note })) setNoteSaved(true); }}>Save note</button>
           <button type="button" style={linkBtn} onClick={() => setNote(tx.note || "")}>Cancel</button>
+        </div>
+      ) : noteSaved ? (
+        <div role="status" data-note-saved style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, minHeight: 44, fontSize: 14, fontWeight: 600, color: "var(--success)" }}>
+          <Icon size={16}><path d="m5 12.5 4.5 4.5L19 7.5" /></Icon>{note.trim() ? "Note saved" : "Note removed"}
         </div>
       ) : null}
 

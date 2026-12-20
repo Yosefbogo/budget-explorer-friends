@@ -55,6 +55,8 @@ const src = readFileSync(join(root, "cf/src/live/TransactionRow.tsx"), "utf8");
 check("right-side tap stops there (no Details) and toggles the note",
   /data-note-toggle[\s\S]{0,400}onClick=\{\(e\) => \{ e\.stopPropagation\(\); actions\.setSwipedId\(""\); setNoteOpen\(!noteOpen\); \}\}/.test(src));
 check("left side opens Details", /onKeyDown=\{reorderKeys\} onClick=\{openDetails\}/.test(src) && /const openDetails = \(\) => \{ actions\.setSwipedId\(""\); setSheet\("details"\); \};/.test(src));
+check("Save note shows \"Note saved\" only after the save worked", /if \(await actions\.save\(tx, \{ note \}\)\) setNoteSaved\(true\)/.test(src) && /data-note-saved[\s\S]{0,300}"Note saved"/.test(src));
+check("the saved message goes away after a few seconds or when typing again", /setTimeout\(\(\) => setNoteSaved\(false\), 2500\)/.test(src) && /setNote\(e\.target\.value\); setNoteSaved\(false\);/.test(src));
 check("arrow turns around while the note is open", /transform: hasNote && noteOpen \? "rotate\(180deg\)" : "none"/.test(src));
 check("inline note shows under the row, aligned with the merchant name (44px past the icon, 0 on Stats)",
   /\{hasNote && noteOpen \? \(\s*<div data-inline-note style=\{\{ paddingLeft: hideCategory \? 0 : 44/.test(src));
