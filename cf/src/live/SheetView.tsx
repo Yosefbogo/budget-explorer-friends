@@ -1,6 +1,6 @@
-// Sheet: one month's spending laid out like a spreadsheet. Each category is a column (swipe
-// sideways for more) with its total on top and its charges underneath. × takes a charge out
-// of this view only: the column and the month total update, nothing is written, and "Put
+// Sheet: one month's spending laid out like a spreadsheet. Each category is a row: its name
+// and total stay pinned on the left, its charges run across (swipe sideways for more). × takes a charge out
+// of this view only: the row and the month total update, nothing is written, and "Put
 // back" brings everything back. Tapping a charge opens the usual transaction sheet.
 // Rows and their money kind come from the shared activity (server money rules); the same
 // charges as Snapshot's "Spent" (isMonthlySpend: spending and refunds, trips left out).
@@ -15,7 +15,8 @@ import { Banner, CategoryIcon, Loading, linkBtn } from "./ui";
 import { showToast } from "./toast";
 
 const REMOVED_KEY = "bx-sheet-removed"; // this visit only (sessionStorage)
-const COL_W = 156;
+const HEAD_W = 124; // sticky category cell on the left
+const CELL_W = 136; // one charge
 
 function loadRemoved(): string[] {
   try { const v = JSON.parse(sessionStorage.getItem(REMOVED_KEY) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch (e) { return []; }
@@ -43,7 +44,7 @@ export default function SheetView() {
   const gone = useMemo(() => new Set(removed), [removed]);
   const shown = monthItems.filter((it) => !gone.has(it.id));
   const removedHere = monthItems.length - shown.length;
-  const columns = useMemo(() => {
+  const rows = useMemo(() => {
     const groups = new Map<string, Item[]>();
     for (const it of shown) {
       const name = (it.cat || "").trim() || "Uncategorized";
@@ -86,33 +87,31 @@ export default function SheetView() {
           <button type="button" data-put-back onClick={putBack} style={{ ...linkBtn, fontWeight: 700 }}>Put back</button>
         </div>
       ) : null}
-      {!columns.length ? (
+      {!rows.length ? (
         <p style={{ margin: "24px 0", textAlign: "center", color: "var(--text2)", fontSize: 15 }}>{monthItems.length ? "Every charge is taken out of this view." : "No spending this month."}</p>
       ) : (
-        <div role="table" aria-label={"Spending by category, " + month} style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", margin: "0 -16px", padding: "0 16px 8px", scrollSnapType: "x proximity" }}>
-          <div role="rowgroup" style={{ display: "flex", gap: 0, width: "max-content", border: "1px solid var(--hairline)", borderRadius: 12, overflow: "hidden" }}>
-            {columns.map((c, ci) => (
-              <div key={c.name} role="row" data-sheet-col={c.name} style={{ width: COL_W, flex: "0 0 " + COL_W + "px", borderLeft: ci ? "1px solid var(--hairline)" : 0, scrollSnapAlign: "start", display: "flex", flexDirection: "column" }}>
-                <div role="columnheader" style={{ padding: "10px 10px 8px", background: "var(--surface)", borderBottom: "1px solid var(--hairline)", display: "grid", gap: 4 }}>
+        <div role="table" aria-label={"Spending by category, " + month} style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", border: "1px solid var(--hairline)", borderRadius: 12 }}>
+          <div role="rowgroup" style={{ width: "max-content", minWidth: "100%" }}>
+            {rows.map((c, ri) => (
+              <div key={c.name} role="row" data-sheet-row={c.name} style={{ display: "flex", alignItems: "stretch", borderTop: ri ? "1px solid var(--hairline)" : 0 }}>
+                <div role="rowheader" style={{ position: "sticky", left: 0, zIndex: 1, width: HEAD_W, flex: "0 0 " + HEAD_W + "px", padding: "8px 10px", background: "var(--surface)", borderRight: "1px solid var(--hairline)", display: "grid", alignContent: "center", gap: 2 }}>
                   <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                    <CategoryIcon name={c.name} size={22} />
+                    <CategoryIcon name={c.name} size={20} />
                     <span style={{ fontSize: 13, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
                   </span>
-                  <strong style={{ fontSize: 16, fontVariantNumeric: "tabular-nums" }}>{money(c.total)}</strong>
+                  <strong style={{ fontSize: 15, fontVariantNumeric: "tabular-nums" }}>{money(c.total)}</strong>
                   <span style={{ fontSize: 11.5, color: "var(--text2)" }}>{c.items.length === 1 ? "1 charge" : c.items.length + " charges"}</span>
                 </div>
                 {c.items.map((it, i) => (
-                  <div key={it.id} role="cell" data-sheet-cell={it.id} style={{ display: "flex", alignItems: "stretch", borderTop: i ? "1px solid var(--hairline)" : 0, minHeight: 52 }}>
+                  <div key={it.id} role="cell" data-sheet-cell={it.id} style={{ width: CELL_W, flex: "0 0 " + CELL_W + "px", display: "flex", alignItems: "stretch", borderLeft: i ? "1px solid var(--hairline)" : 0, minHeight: 56 }}>
                     <button type="button" onClick={() => setOpenId(it.id)} aria-label={"Open " + (it.mer || "charge") + ", " + money(spent(it))}
                       style={{ flex: 1, minWidth: 0, display: "grid", alignContent: "center", gap: 1, padding: "6px 0 6px 10px", border: 0, background: "transparent", color: "var(--text)", font: "inherit", textAlign: "left", cursor: "pointer" }}>
                       <span style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.mer || "(no name)"}</span>
-                      <span style={{ display: "flex", justifyContent: "space-between", gap: 4, fontSize: 12, color: "var(--text2)" }}>
-                        <span>{shortDay(it.d)}{it.pending ? " · pending" : ""}</span>
-                        <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, color: spent(it) < 0 ? "var(--success)" : "var(--text)" }}>{money(spent(it))}</span>
-                      </span>
+                      <span style={{ fontSize: 12, color: "var(--text2)", whiteSpace: "nowrap" }}>{shortDay(it.d)}{it.pending ? " · pending" : ""}</span>
+                      <span style={{ fontSize: 13, fontVariantNumeric: "tabular-nums", fontWeight: 600, color: spent(it) < 0 ? "var(--success)" : "var(--text)" }}>{money(spent(it))}</span>
                     </button>
                     <button type="button" data-sheet-remove={it.id} onClick={() => remove(it)} aria-label={"Take " + (it.mer || "charge") + " out of this view"}
-                      style={{ width: 40, flex: "0 0 40px", border: 0, background: "transparent", color: "var(--text2)", fontSize: 18, cursor: "pointer" }}>×</button>
+                      style={{ width: 36, flex: "0 0 36px", minHeight: 44, border: 0, background: "transparent", color: "var(--text2)", fontSize: 18, cursor: "pointer" }}>×</button>
                   </div>
                 ))}
               </div>
@@ -120,7 +119,7 @@ export default function SheetView() {
           </div>
         </div>
       )}
-      <p style={{ margin: 0, fontSize: 12, color: "var(--text2)" }}>× takes a charge out of this view only. Your books don't change. Swipe sideways for more categories.</p>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--text2)" }}>× takes a charge out of this view only. Your books don't change. Each row is a category. Swipe sideways for more charges.</p>
       {openId ? <TransactionSheet transactionId={openId} onClose={() => setOpenId("")} onChanged={refresh} /> : null}
     </div>
   );

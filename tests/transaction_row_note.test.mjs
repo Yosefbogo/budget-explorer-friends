@@ -71,9 +71,12 @@ const sheetSrc = readFileSync(join(root, "cf/src/live/SheetView.tsx"), "utf8");
 const txViewSrc = readFileSync(join(root, "cf/src/live/TransactionsPage.tsx"), "utf8");
 check("Transactions has a Sheet view next to All, Spending and Income", /\["sheet", "Sheet"\]/.test(txViewSrc) && /if \(view === "sheet"\) return \(/.test(txViewSrc));
 check("Sheet uses the same charges as Snapshot's Spent (server kinds, trips left out)", /afterStart\(it\) && isMonthlySpend\(it\)/.test(sheetSrc));
-check("Sheet: a column per category, with the total of the cells shown", /\(it\.cat \|\| ""\)\.trim\(\) \|\| "Uncategorized"/.test(sheetSrc) && /total: round2\(items\.reduce/.test(sheetSrc));
+check("Sheet: a row per category, with the total of the cells shown", /\(it\.cat \|\| ""\)\.trim\(\) \|\| "Uncategorized"/.test(sheetSrc) && /total: round2\(items\.reduce/.test(sheetSrc));
 check("Sheet: × takes a charge out of the view only, kept for this visit, with Put back", /sessionStorage\.setItem\(REMOVED_KEY/.test(sheetSrc) && !/api\(/.test(sheetSrc) && /data-put-back/.test(sheetSrc));
 check("Sheet: tapping a charge opens the usual transaction sheet", /<TransactionSheet transactionId=\{openId\}/.test(sheetSrc));
+check("Sheet: each category is a row, its name pinned on the left", /data-sheet-row=/.test(sheetSrc) && /position: "sticky", left: 0/.test(sheetSrc) && !/data-sheet-col=/.test(sheetSrc));
+const tripSrc = readFileSync(join(root, "cf/src/live/TripPage.tsx"), "utf8");
+check("Trip: deleting test entries asks in the site's style, not the browser pop-up", !/window\.confirm/.test(tripSrc) && /data-confirm-delete-test/.test(tripSrc) && /onClick=\{\(\) => setConfirmDeleteTest\(true\)\}/.test(tripSrc));
 check("arrow turns around while the note is open", /transform: hasNote && noteOpen \? "rotate\(180deg\)" : "none"/.test(src));
 check("inline note shows under the row, aligned with the merchant name (44px past the icon, 0 on Stats)",
   /\{hasNote && noteOpen \? \(\s*<div data-inline-note style=\{\{ paddingLeft: hideCategory \? 0 : 44/.test(src));

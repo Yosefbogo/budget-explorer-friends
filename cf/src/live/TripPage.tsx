@@ -517,8 +517,10 @@ export default function TripPage() {
     store(SKIP_CARDS_KEY, next);
   };
 
+  // Asked in place (the site's own style), not with the browser's pop-up.
+  const [confirmDeleteTest, setConfirmDeleteTest] = useState(false);
   const deleteAllTest = () => {
-    if (!window.confirm("Delete every Test entry? Real entries stay.")) return;
+    setConfirmDeleteTest(false);
     saveQueue(queueRef.current.filter((j) => !(j.body && j.body.test === true)));
     enqueue({ key: "deltest-" + newId(), path: "/api/books/trip/delete-test", body: {}, at: now(), label: "Delete test entries" });
   };
@@ -623,7 +625,18 @@ export default function TripPage() {
     <div style={{ ...card, border: "2px dashed var(--danger)", display: "flex", flexDirection: "column", gap: 8 }}>
       <strong style={{ color: "var(--danger)" }}>Test mode</strong>
       <p style={muted}>Entries here are practice: not counted in any total, the email or Live. Bank rows are never changed. Tap Test again to go back.</p>
-      <button type="button" style={{ ...dangerBtn, alignSelf: "flex-start" }} onClick={deleteAllTest}>Delete all test entries</button>
+      {confirmDeleteTest ? (
+        <div role="alertdialog" aria-label="Delete every Test entry?" data-confirm-delete-test style={{ display: "grid", gap: 10, padding: 12, borderRadius: 12, border: "1px solid var(--danger)", background: "var(--bg)" }}>
+          <strong style={{ fontSize: 15 }}>Delete every Test entry?</strong>
+          <span style={{ fontSize: 14, color: "var(--text2)" }}>Real entries stay. This can't be undone.</span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" style={{ ...dangerBtn, flex: 1, background: "var(--danger)", color: "var(--bg)" }} onClick={deleteAllTest}>Delete</button>
+            <button type="button" style={{ ...btn, flex: 1 }} autoFocus onClick={() => setConfirmDeleteTest(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" style={{ ...dangerBtn, alignSelf: "flex-start" }} onClick={() => setConfirmDeleteTest(true)}>Delete all test entries</button>
+      )}
     </div>
   ) : null;
   const tripPicker = data && data.trips.length > 1 ? (
