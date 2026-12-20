@@ -1,5 +1,6 @@
 import CalendarRangePicker from "./CalendarRangePicker";
 import IncomePage from "./IncomePage";
+import SheetView from "./SheetView";
 import MonthPicker from "./MonthPicker";
 // Transactions: search, filters, sorting, totals, and per-row category/note edits.
 // The server does all filtering, sorting, counting, and paging; this page only
@@ -56,15 +57,16 @@ const initialFilters = (): Filters => {
 // All · Spending · Income switch (2026-12-01: the Income tab moved in here). Income is its own
 // view (swipe picks the source); Spending is the Spending + Refunds type filter. The last
 // choice is remembered on this device; /income and ?view=income open Income.
-type View = "all" | "spending" | "income";
+type View = "all" | "spending" | "income" | "sheet";
 const VIEW_KEY = "bx-tx-view";
 function startView(): View {
   try {
     const qs = new URLSearchParams(window.location.search);
     if (qs.get("transaction_id") || qs.get("category") || qs.get("attention") === "1" || /\/review\/?$/.test(window.location.pathname)) return "all";
     if (qs.get("view") === "income" || /\/income\/?$/.test(window.location.pathname)) return "income";
+    if (qs.get("view") === "sheet") return "sheet";
     const v = localStorage.getItem(VIEW_KEY);
-    return v === "spending" || v === "income" ? v : "all";
+    return v === "spending" || v === "income" || v === "sheet" ? v : "all";
   } catch (e) { return "all"; }
 }
 const isSpendingOnly = (f: Filters) => f.types.length === 2 && f.types.includes("s") && f.types.includes("r");
@@ -457,7 +459,7 @@ export default function TransactionsPage() {
   // The filter badge leaves out the dates: they're shown in the month header.
   const spendingOnly = isSpendingOnly(filters);
   const extraActive = active - (filters.preset !== DEFAULT_PRESET ? 1 : 0) - (spendingOnly ? 2 : 0);
-  const shownView: View | "" = view === "income" ? "income" : spendingOnly ? "spending" : filters.types.length ? "" : "all";
+  const shownView: View | "" = view === "income" ? "income" : view === "sheet" ? "sheet" : spendingOnly ? "spending" : filters.types.length ? "" : "all";
   const pickView = (v: View) => {
     try { localStorage.setItem(VIEW_KEY, v); } catch (e) {}
     setViewState(v);
@@ -466,8 +468,8 @@ export default function TransactionsPage() {
     window.scrollTo({ top: 0 });
   };
   const viewSwitch = (
-    <div role="tablist" aria-label="Show" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 2, padding: 3, borderRadius: 12, background: "var(--surface)" }}>
-      {([["all", "All"], ["spending", "Spending"], ["income", "Income"]] as [View, string][]).map(([v, label]) => {
+    <div role="tablist" aria-label="Show" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 2, padding: 3, borderRadius: 12, background: "var(--surface)" }}>
+      {([["all", "All"], ["spending", "Spending"], ["income", "Income"], ["sheet", "Sheet"]] as [View, string][]).map(([v, label]) => {
         const on = shownView === v;
         return (
           <button key={v} type="button" role="tab" aria-selected={on} onClick={() => pickView(v)}
@@ -493,6 +495,15 @@ export default function TransactionsPage() {
     ...(filters.includeInternal ? [chipFor("int", "With transfers", () => removeChip({ includeInternal: false }))] : []),
     ...(filters.includeArchived ? [chipFor("arch", "Include archived", () => removeChip({ includeArchived: false }))] : []),
   ];
+
+  // Sheet (owner's request 2026-12-20): the month as a spreadsheet, a column per category.
+  if (view === "sheet") return (
+    <div data-screen="ledger" style={{ ...pageStyle, gap: 10 }}>
+      <PageHeader title="Sheet" />
+      {viewSwitch}
+      <SheetView />
+    </div>
+  );
 
   if (view === "income") return (
     <div data-screen="ledger" style={{ ...pageStyle, gap: 10 }}>

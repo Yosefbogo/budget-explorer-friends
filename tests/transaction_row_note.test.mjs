@@ -67,6 +67,13 @@ check("archiving shows Undo in the pop-up", /showToast\(said, \{ label: "Undo", 
 check("a charge opened from Receipts or Ask shows the rule and income offers in its sheet", /notices=\{actions\.ruleOffer \|\| actions\.incomeOffer \? <ActionNotices actions=\{actions\} \/> : null\}/.test(src) && /data-sheet-notices/.test(src));
 check("a note save keeps its own line and gets no pop-up", /change\.note !== undefined && Object\.keys\(change\)\.length === 1/.test(src));
 check("the old sticky Saved banner is gone from lists", !/<Banner text=\{actions\.message\}/.test(src) && !/<Banner text=\{actions\.message\}/.test(readFileSync(join(root, "cf/src/live/ArchivePage.tsx"), "utf8")));
+const sheetSrc = readFileSync(join(root, "cf/src/live/SheetView.tsx"), "utf8");
+const txViewSrc = readFileSync(join(root, "cf/src/live/TransactionsPage.tsx"), "utf8");
+check("Transactions has a Sheet view next to All, Spending and Income", /\["sheet", "Sheet"\]/.test(txViewSrc) && /if \(view === "sheet"\) return \(/.test(txViewSrc));
+check("Sheet uses the same charges as Snapshot's Spent (server kinds, trips left out)", /afterStart\(it\) && isMonthlySpend\(it\)/.test(sheetSrc));
+check("Sheet: a column per category, with the total of the cells shown", /\(it\.cat \|\| ""\)\.trim\(\) \|\| "Uncategorized"/.test(sheetSrc) && /total: round2\(items\.reduce/.test(sheetSrc));
+check("Sheet: × takes a charge out of the view only, kept for this visit, with Put back", /sessionStorage\.setItem\(REMOVED_KEY/.test(sheetSrc) && !/api\(/.test(sheetSrc) && /data-put-back/.test(sheetSrc));
+check("Sheet: tapping a charge opens the usual transaction sheet", /<TransactionSheet transactionId=\{openId\}/.test(sheetSrc));
 check("arrow turns around while the note is open", /transform: hasNote && noteOpen \? "rotate\(180deg\)" : "none"/.test(src));
 check("inline note shows under the row, aligned with the merchant name (44px past the icon, 0 on Stats)",
   /\{hasNote && noteOpen \? \(\s*<div data-inline-note style=\{\{ paddingLeft: hideCategory \? 0 : 44/.test(src));
