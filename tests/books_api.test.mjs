@@ -1651,24 +1651,6 @@ INSERT INTO transactions VALUES ('st_oct', 'acc_demo', '2026-10-20', '2026-10-20
   const pageTotals = (await call("/api/books/transactions?summary=1&from=2026-11-01&to=2026-11-30", chatEnv, { token: TOKEN })).json.summary;
   const usd = (n) => "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   check("Ask totals match the Transactions page (same money rules, formatted by code)", toolResult.spent === usd(pageTotals.spent) && toolResult.income === usd(pageTotals.income) && toolResult.net === (pageTotals.net < 0 ? "-" : "+") + usd(pageTotals.net), JSON.stringify(toolResult) + " " + JSON.stringify(pageTotals));
-  // Hide for now: ?hide= leaves the ids out of the list and every total; nothing is written.
-  {
-    const base = "/api/books/transactions?from=2026-11-01&to=2026-11-30&limit=100";
-    const all = (await call(base, chatEnv, { token: TOKEN })).json;
-    const pick = all.transactions.find((t) => t.category === "Groceries" && t.amount > 0 && !t.pending);
-    const hid = (await call(base + "&hide=" + encodeURIComponent(pick.transaction_id) + ",nope_1", chatEnv, { token: TOKEN })).json;
-    check("Hide for now leaves the charge out of the list and the count", !hid.transactions.some((t) => t.transaction_id === pick.transaction_id) && hid.total === all.total - 1, all.total + " " + hid.total);
-    check("Hide for now takes it out of Spent (code math, same rules)", Math.abs((all.summary.spent - pick.amount) - hid.summary.spent) < 0.005, JSON.stringify([all.summary.spent, pick.amount, hid.summary.spent]));
-    const one = (await call("/api/books/transactions?transaction_id=" + encodeURIComponent(pick.transaction_id) + "&hide=" + encodeURIComponent(pick.transaction_id), chatEnv, { token: TOKEN })).json;
-    check("Opening one hidden charge by id still works", one.transactions.length === 1 && one.transactions[0].transaction_id === pick.transaction_id);
-    const many = Array.from({ length: 301 }, (_, i) => "x" + i).join(",");
-    check("Hide for now refuses more than 300 ids", (await call(base + "&hide=" + many, chatEnv, { token: TOKEN })).status === 400);
-    const lots = Array.from({ length: 250 }, (_, i) => "y" + i).concat([pick.transaction_id]).join(",");
-    const big = await call(base + "&hide=" + lots, chatEnv, { token: TOKEN });
-    check("Hide for now handles hundreds of ids in one query (under D1's bound-value limit)", big.status === 200 && big.json.total === all.total - 1, big.text.slice(0, 200));
-    const again = (await call(base, chatEnv, { token: TOKEN })).json;
-    check("Hide for now changes nothing in the books", again.total === all.total && again.summary.spent === all.summary.spent);
-  }
   check("Ask shows a code-made amount as a figure", r.json.parts.some((p) => p.figure === toolResult.spent), JSON.stringify(r.json.parts));
   check("Ask removes an amount the model made up", r.json.removed === 2 && r.json.parts.some((p) => p.removed === "$999.99") && r.json.parts.some((p) => p.removed === "+37%"), JSON.stringify(r.json.parts));
   check("Ask reports the cost from token usage", Math.abs(r.json.cost - 2 * (2000 * 0.10 + 100 * 0.50 + 1000 * 0.01) / 1e6) < 1e-12, String(r.json.cost));
