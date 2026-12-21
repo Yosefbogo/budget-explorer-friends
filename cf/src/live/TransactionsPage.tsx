@@ -566,7 +566,8 @@ export default function TransactionsPage() {
           </>}
         </div>
         <div style={{ display: "flex", alignItems: "center", flex: "0 0 auto" }}>
-          <span style={{ fontSize: 13, color: "var(--text2)", marginRight: 4, whiteSpace: "nowrap" }} aria-live="polite">{loading ? "…" : facets.total === 1 ? "1 transaction" : facets.total + " transactions"}</span>
+          {/* In a month view the ‹ month › arrows need this room; the count still reads out to screen readers. */}
+          <span style={viewMonth ? { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } : { fontSize: 13, color: "var(--text2)", marginRight: 4, whiteSpace: "nowrap" }} aria-live="polite">{loading ? "…" : facets.total === 1 ? "1 transaction" : facets.total + " transactions"}</span>
         <div style={{ position: "relative", display: "inline-flex", alignItems: "center", flex: "0 0 auto" }}>
           <button type="button" aria-haspopup="menu" aria-expanded={sortOpen} aria-label={"Sort by " + sortLabel} onClick={() => setSortOpen(!sortOpen)}
             style={{ border: 0, background: "transparent", color: "var(--text)", font: "600 13px var(--font)", padding: "0 6px", minHeight: TAP, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>

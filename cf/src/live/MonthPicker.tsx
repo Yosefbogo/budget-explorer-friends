@@ -10,8 +10,11 @@ import { ACCENT, btn } from "./ui";
 // glides to rest on a month, and gives a short tick for each month it passes, like a detent.
 // Positions are absolute month numbers (year * 12 + month - 1), so a new month from the page
 // (a list swipe, "This month") just glides the strip there with no jump.
+// The ‹ › arrows beside the dial step one month at a time.
 
 const WIDTH = 150;         // the window onto the top of the wheel
+const MIN_WIDTH = 104;     // the dial narrows to this on small screens so the arrows still fit
+const ARROW_W = 44;        // the ‹ › buttons on either side (44px tap targets)
 const RADIUS = 110;        // px from the wheel's centre (below the window) to the month names
 const TURN = 50;           // degrees between months on the rim; the next one sits just out of view
 const GAP = RADIUS * TURN * Math.PI / 180; // px of finger travel per month: the rim moves with the finger
@@ -174,12 +177,21 @@ export default function MonthPicker({ month, oldest, onSelect, onOpen }: {
   const items: number[] = [];
   for (let i = first; i <= last; i++) items.push(i);
   const settled = Math.round(pos);
-  const hidden: React.CSSProperties = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0 0 0 0)", border: 0, whiteSpace: "nowrap" };
   const sideFade = "linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%)";
 
+  // Plain round buttons, easy to see and to hit: a filled 44px circle with a bold arrow.
+  const arrow = (dir: -1 | 1): React.CSSProperties => {
+    const off = dir < 0 ? settled <= min : settled >= max;
+    return { width: ARROW_W, height: ARROW_W, flex: "0 0 " + ARROW_W + "px", border: 0, padding: 0, borderRadius: "50%", background: "var(--surface)",
+      color: "var(--text)", opacity: off ? 0.35 : 1, cursor: off ? "default" : "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", WebkitTapHighlightColor: "transparent" };
+  };
+  const chevron = (d: string) => <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+
   return (
+    <div data-month-picker style={{ display: "inline-flex", alignItems: "center", gap: 4, flex: "0 1 auto", minWidth: 0 }}>
+    <button type="button" data-month-prev aria-label="Previous month" disabled={settled <= min} onClick={() => step(-1)} style={arrow(-1)}>{chevron("M14.5 6l-6 6 6 6")}</button>
     <div onPointerDown={onPointerDown}
-      style={{ position: "relative", flex: "0 0 auto", width: WIDTH, height: 44, touchAction: "pan-y pinch-zoom", userSelect: "none", WebkitUserSelect: "none" }}>
+      style={{ position: "relative", flex: "0 1 " + WIDTH + "px", width: WIDTH, minWidth: MIN_WIDTH, height: 44, touchAction: "pan-y pinch-zoom", userSelect: "none", WebkitUserSelect: "none" }}>
       <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", WebkitMaskImage: sideFade, maskImage: sideFade }}>
         {items.map(i => {
           const angle = (i - pos) * TURN; // 0 = top of the wheel; older months to the left
@@ -201,20 +213,18 @@ export default function MonthPicker({ month, oldest, onSelect, onOpen }: {
       </div>
       <span aria-hidden="true" style={{ position: "absolute", left: "50%", bottom: 1, pointerEvents: "none", width: 18, height: 3, marginLeft: -9, borderRadius: 2, background: ACCENT,
           opacity: active ? 0.25 : 0.9, transform: active ? "scaleX(0.6)" : "scaleX(1)", transition: "opacity .2s ease, transform .25s cubic-bezier(.2,.8,.3,1)" }} />
-      <button type="button" aria-label="Previous month" disabled={settled <= min} onClick={e => { if (!moved.current || e.detail === 0) step(-1); }}
-        style={hidden} />
       <button type="button" aria-label={"Dates: " + fullName(toMonth(settled)) + ". Change dates"}
         onClick={e => { if (!moved.current || e.detail === 0) (onOpen ?? (() => setMenuOpen(true)))(); }}
         onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); step(-1); } else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); step(1); } }}
         style={{ position: "absolute", inset: 0, border: 0, padding: 0, background: "transparent", cursor: "pointer", borderRadius: 10, WebkitTapHighlightColor: "transparent" }} />
-      <button type="button" aria-label="Next month" disabled={settled >= max} onClick={e => { if (!moved.current || e.detail === 0) step(1); }}
-        style={hidden} />
       {menuOpen && <BottomSheet title="Choose month" onClose={() => setMenuOpen(false)}>
         {Array.from({ length: max - min + 1 }, (_, i) => toMonth(max - i)).map(option => (
           <button key={option} type="button" aria-pressed={option === month} style={{ ...btn, display: "block", width: "100%", marginBottom: 6 }}
             onClick={() => { setMenuOpen(false); onSelect(option); }}>{fullName(option)}</button>
         ))}
       </BottomSheet>}
+    </div>
+    <button type="button" data-month-next aria-label="Next month" disabled={settled >= max} onClick={() => step(1)} style={arrow(1)}>{chevron("M9.5 6l6 6-6 6")}</button>
     </div>
   );
 }
