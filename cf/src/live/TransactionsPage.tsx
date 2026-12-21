@@ -558,7 +558,11 @@ export default function TransactionsPage() {
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, minHeight: 44 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
-          {viewMonth ? <MonthPicker month={viewMonth} oldest={oldestMonth} onSelect={goMonth} /> : <>
+          {viewMonth ? <>
+            <MonthPicker month={viewMonth} oldest={oldestMonth} onSelect={goMonth} />
+            {/* Just the number, right of the arrows (the full "N transactions" is read out below). */}
+            <span data-tx-count aria-hidden="true" style={{ fontSize: 14, fontWeight: 600, color: "var(--text2)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", marginLeft: 6, flex: "0 0 auto" }}>{loading ? "…" : facets.total}</span>
+          </> : <>
             <button type="button" onClick={() => setFiltersOpen(true)} aria-label={"Dates: " + headerLabel + ". Change dates"}
               style={{ border: 0, background: "transparent", color: "var(--text)", font: "700 17px var(--font)", padding: "0 4px", minHeight: 40, cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{headerLabel}</button>
             {searchingAll ? <span style={{ fontSize: 12, color: "var(--text2)", whiteSpace: "nowrap" }}>while searching</span>
@@ -663,12 +667,8 @@ export default function TransactionsPage() {
           </div>
         </> : null}
       </div>
-      {/* In a month view the count sits here, under the totals (the ‹ › arrows use its old spot). */}
-      {viewMonth || (summary.trips && Math.abs(summary.trips) >= 0.005) ? (
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: "var(--text2)", padding: "0 12px", marginTop: -4 }}>
-          <span data-tx-count aria-hidden="true">{viewMonth ? (loading ? "…" : facets.total === 1 ? "1 transaction" : facets.total + " transactions") : ""}</span>
-          {summary.trips && Math.abs(summary.trips) >= 0.005 ? <span>{(summary.trips > 0 ? "+ " : "− ") + usd(Math.abs(summary.trips))} trips not counted</span> : null}
-        </div>
+      {summary.trips && Math.abs(summary.trips) >= 0.005 ? (
+        <div style={{ fontSize: 12, color: "var(--text2)", padding: "0 12px", marginTop: -4 }}>{(summary.trips > 0 ? "+ " : "− ") + usd(Math.abs(summary.trips))} trips not counted</div>
       ) : null}
 
       <Banner text={err} />

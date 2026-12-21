@@ -12,8 +12,9 @@ import { ACCENT, btn } from "./ui";
 // (a list swipe, "This month") just glides the strip there with no jump.
 // The ‹ › arrows beside the dial step one month at a time.
 
-const WIDTH = 150;         // the window onto the top of the wheel
-const MIN_WIDTH = 104;     // the dial narrows to this on small screens so the arrows still fit
+const WIDTH = 150;         // the window onto the top of the wheel when the month shows its year
+const SNUG = 116;          // ...and when it doesn't, so the ‹ › arrows sit close to the name
+const MIN_WIDTH = 100;     // the dial narrows to this on small screens so the arrows still fit
 const ARROW_W = 44;        // the ‹ › buttons on either side (44px tap targets)
 const RADIUS = 110;        // px from the wheel's centre (below the window) to the month names
 const TURN = 50;           // degrees between months on the rim; the next one sits just out of view
@@ -177,7 +178,8 @@ export default function MonthPicker({ month, oldest, onSelect, onOpen }: {
   const items: number[] = [];
   for (let i = first; i <= last; i++) items.push(i);
   const settled = Math.round(pos);
-  const sideFade = "linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%)";
+  const sideFade = "linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%)";
+  const winW = toMonth(settled).slice(0, 4) !== thisMonth().slice(0, 4) ? WIDTH : SNUG;
 
   // Plain round buttons, easy to see and to hit: a filled 44px circle with a bold arrow.
   const arrow = (dir: -1 | 1): React.CSSProperties => {
@@ -191,7 +193,7 @@ export default function MonthPicker({ month, oldest, onSelect, onOpen }: {
     <div data-month-picker style={{ display: "inline-flex", alignItems: "center", gap: 4, flex: "0 1 auto", minWidth: 0 }}>
     <button type="button" data-month-prev aria-label="Previous month" disabled={settled <= min} onClick={() => step(-1)} style={arrow(-1)}>{chevron("M14.5 6l-6 6 6 6")}</button>
     <div onPointerDown={onPointerDown}
-      style={{ position: "relative", flex: "0 1 " + WIDTH + "px", width: WIDTH, minWidth: MIN_WIDTH, height: 44, touchAction: "pan-y pinch-zoom", userSelect: "none", WebkitUserSelect: "none" }}>
+      style={{ position: "relative", flex: "0 1 " + winW + "px", width: winW, minWidth: MIN_WIDTH, transition: "width .2s ease, flex-basis .2s ease", height: 44, touchAction: "pan-y pinch-zoom", userSelect: "none", WebkitUserSelect: "none" }}>
       <div aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", WebkitMaskImage: sideFade, maskImage: sideFade }}>
         {items.map(i => {
           const angle = (i - pos) * TURN; // 0 = top of the wheel; older months to the left
