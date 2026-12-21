@@ -77,6 +77,8 @@ check("Sheet: tapping a charge opens the usual transaction sheet", /<Transaction
 check("Sheet: each category is a row, its name pinned on the left", /data-sheet-row=/.test(sheetSrc) && /position: "sticky", left: 0/.test(sheetSrc) && !/data-sheet-col=/.test(sheetSrc));
 check("Sheet: one column per month from the budget start to this month, with each month's total", /monthRange\(START_DATE\.slice\(0, 7\), now\)/.test(sheetSrc) && /data-sheet-month-total=/.test(sheetSrc) && /it\.d\.slice\(0, 7\)/.test(sheetSrc));
 check("Sheet: tapping a month cell lists its charges, each with × (view only)", /data-sheet-cell-list/.test(sheetSrc) && /data-sheet-remove=\{it\.id\}/.test(sheetSrc));
+const incomeSrc = readFileSync(join(root, "cf/src/live/IncomePage.tsx"), "utf8");
+check("Income: a 'No source yet' filter shows only deposits still to sort", /const needsSource = \(t: Txn\) => !t\.category \|\| !t\.income_source;/.test(incomeSrc) && /data-income-todo/.test(incomeSrc) && /const listed = onlyTodo \? todo : rows;/.test(incomeSrc));
 const tripSrc = readFileSync(join(root, "cf/src/live/TripPage.tsx"), "utf8");
 check("Trip: deleting test entries asks in the site's style, not the browser pop-up", !/window\.confirm/.test(tripSrc) && /data-confirm-delete-test/.test(tripSrc) && /onClick=\{\(\) => setConfirmDeleteTest\(true\)\}/.test(tripSrc));
 check("arrow turns around while the note is open", /transform: hasNote && noteOpen \? "rotate\(180deg\)" : "none"/.test(src));

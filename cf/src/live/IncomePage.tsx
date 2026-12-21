@@ -43,6 +43,8 @@ export default function IncomePage(props: { embedded?: boolean } = {}) {
   const [version, setVersion] = useState(0);
   const [sort, setSort] = useState<Sort>("newest");
   const [sortOpen, setSortOpen] = useState(false);
+  // "No source yet": only deposits still waiting to be sorted (no category, or income with no source).
+  const [onlyTodo, setOnlyTodo] = useState(false);
   const actions = useTransactionActions(() => setVersion((n) => n + 1));
 
   useEffect(() => {
@@ -81,13 +83,16 @@ export default function IncomePage(props: { embedded?: boolean } = {}) {
   }
   const sources = [...bySource.entries()].sort((a, b) => b[1] - a[1]);
   const unfiled = rows.filter((t) => !t.category).length;
+  const needsSource = (t: Txn) => !t.category || !t.income_source;
+  const todo = rows.filter(needsSource);
+  const listed = onlyTodo ? todo : rows;
   const dateSort = sort === "newest" || sort === "oldest";
   const shown = sort === "source"
-    ? rows.slice().sort((a, b) => (a.income_source || "~").localeCompare(b.income_source || "~") || String(b.date || "").localeCompare(String(a.date || "")))
-    : rows;
+    ? listed.slice().sort((a, b) => (a.income_source || "~").localeCompare(b.income_source || "~") || String(b.date || "").localeCompare(String(a.date || "")))
+    : listed;
   // Sum of the deposits under each date heading (money in is negative in the bank's sign).
   const dailyTotals = new Map<string, number>();
-  if (dateSort) for (const t of rows) dailyTotals.set(t.date || "", (dailyTotals.get(t.date || "") || 0) + (Number(t.amount) || 0));
+  if (dateSort) for (const t of listed) dailyTotals.set(t.date || "", (dailyTotals.get(t.date || "") || 0) + (Number(t.amount) || 0));
 
   return (
     <div style={props.embedded ? { display: "flex", flexDirection: "column", gap: 12, minWidth: 0 } : pageStyle}>
@@ -107,6 +112,12 @@ export default function IncomePage(props: { embedded?: boolean } = {}) {
         </div>
       ) : null}
       {unfiled ? <p style={muted}>{unfiled === 1 ? "1 deposit has" : unfiled + " deposits have"} no category yet. Pick a source and it's filed as Income.</p> : null}
+      {rows.length ? (
+        <div role="group" aria-label="Which deposits" style={{ ...chipRow, flexWrap: "nowrap" }}>
+          <button type="button" aria-pressed={!onlyTodo} onClick={() => setOnlyTodo(false)} style={{ ...chip(!onlyTodo), flex: "0 0 auto" }}>All deposits</button>
+          <button type="button" data-income-todo aria-pressed={onlyTodo} onClick={() => setOnlyTodo(true)} style={{ ...chip(onlyTodo), flex: "0 0 auto" }}>No source yet{todo.length ? " · " + todo.length + (hasMore ? "+" : "") : ""}</button>
+        </div>
+      ) : null}
       {sources.length && !hasMore ? (
         <div>
           <div style={{ ...statLabel, marginBottom: 4 }}>By source</div>
@@ -120,9 +131,10 @@ export default function IncomePage(props: { embedded?: boolean } = {}) {
       ) : null}
       {loading && !rows.length ? <Loading /> : null}
       {!loading && !rows.length && !err ? <Empty text="No money came in during this period." /> : null}
+      {!loading && rows.length && onlyTodo && !todo.length ? <Empty text="Every deposit in this period has a source." /> : null}
       {rows.length ? (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 13, color: "var(--text2)" }}>{rows.length === 1 ? "1 deposit" : rows.length + (hasMore ? "+" : "") + " deposits"}</span>
+          <span style={{ fontSize: 13, color: "var(--text2)" }}>{listed.length === 1 ? "1 deposit" : listed.length + (hasMore ? "+" : "") + " deposits"}{onlyTodo ? " with no source yet" : ""}</span>
           <div style={{ position: "relative", display: "inline-flex", alignItems: "center", flex: "0 0 auto" }}>
             <button type="button" aria-haspopup="menu" aria-expanded={sortOpen} aria-label={"Sort by " + SORT_LABEL[sort]} onClick={() => setSortOpen(!sortOpen)}
               style={{ border: 0, background: "transparent", color: "var(--text)", font: "600 14px var(--font)", padding: "0 6px", minHeight: TAP, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>
