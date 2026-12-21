@@ -81,6 +81,7 @@ const incomeSrc = readFileSync(join(root, "cf/src/live/IncomePage.tsx"), "utf8")
 check("Income: a 'No source yet' filter shows only deposits still to sort", /const needsSource = \(t: Txn\) => !t\.category \|\| !t\.income_source;/.test(incomeSrc) && /data-income-todo/.test(incomeSrc) && /const listed = onlyTodo \? todo : rows;/.test(incomeSrc));
 const pickerSrc = readFileSync(join(root, "cf/src/live/MonthPicker.tsx"), "utf8");
 check("Month dial has visible ‹ › arrows, 44px round buttons", /data-month-prev/.test(pickerSrc) && /data-month-next/.test(pickerSrc) && /const ARROW_W = 44;/.test(pickerSrc) && !/style=\{hidden\}/.test(pickerSrc));
+check("Transactions: in a month view the count shows under the totals", /data-tx-count/.test(txViewSrc) && /viewMonth \? \(loading \? "…" : facets\.total === 1 \? "1 transaction"/.test(txViewSrc));
 const tripSrc = readFileSync(join(root, "cf/src/live/TripPage.tsx"), "utf8");
 check("Trip: deleting test entries asks in the site's style, not the browser pop-up", !/window\.confirm/.test(tripSrc) && /data-confirm-delete-test/.test(tripSrc) && /onClick=\{\(\) => setConfirmDeleteTest\(true\)\}/.test(tripSrc));
 check("arrow turns around while the note is open", /transform: hasNote && noteOpen \? "rotate\(180deg\)" : "none"/.test(src));

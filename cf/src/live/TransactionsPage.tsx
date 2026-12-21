@@ -663,8 +663,12 @@ export default function TransactionsPage() {
           </div>
         </> : null}
       </div>
-      {summary.trips && Math.abs(summary.trips) >= 0.005 ? (
-        <div style={{ fontSize: 12, color: "var(--text2)", padding: "0 12px", marginTop: -4 }}>{(summary.trips > 0 ? "+ " : "− ") + usd(Math.abs(summary.trips))} trips not counted</div>
+      {/* In a month view the count sits here, under the totals (the ‹ › arrows use its old spot). */}
+      {viewMonth || (summary.trips && Math.abs(summary.trips) >= 0.005) ? (
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: "var(--text2)", padding: "0 12px", marginTop: -4 }}>
+          <span data-tx-count aria-hidden="true">{viewMonth ? (loading ? "…" : facets.total === 1 ? "1 transaction" : facets.total + " transactions") : ""}</span>
+          {summary.trips && Math.abs(summary.trips) >= 0.005 ? <span>{(summary.trips > 0 ? "+ " : "− ") + usd(Math.abs(summary.trips))} trips not counted</span> : null}
+        </div>
       ) : null}
 
       <Banner text={err} />
