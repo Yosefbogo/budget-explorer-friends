@@ -1697,6 +1697,7 @@ INSERT INTO transactions VALUES ('st_oct', 'acc_demo', '2026-10-20', '2026-10-20
   check("Starters show this month's spending from the same totals as Transactions", starters.status === 200 && sc("month") && mt && sc("month").value === usd(mt.spent), starters.text.slice(0, 600));
   const unc = (await call("/api/books/transactions?uncategorized=1&limit=1&from=2026-08-04", chatEnv, { token: TOKEN })).json.total;
   check("Starters count charges that need a category", unc > 0 ? sc("file") && sc("file").value === (unc === 1 ? "1 charge" : unc + " charges") && /suggest a category/.test(sc("file").prompt) : !sc("file"), JSON.stringify(sc("file")) + " " + unc);
+  check("Ask starters never show net worth", !sc("worth") && !(starters.json.cards || []).some((c) => /net worth/i.test(c.label + " " + c.prompt)));
   check("Every starter has a question and no more than six show", starters.json.cards.length <= 6 && starters.json.cards.every((c) => c.prompt && c.label && c.value));
   const capped = await ask({ ...chatEnv, AI_CHAT_MONTHLY_LIMIT_USD: "0.000001" }, q);
   check("Ask stops at the monthly limit", capped.status === 429 && capped.json.error === "ai-chat-limit", capped.status + " " + capped.text.slice(0, 200));

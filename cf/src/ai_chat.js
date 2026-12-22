@@ -636,13 +636,13 @@ async function getAiChatStarters(req, env) {
   const start = (typeof AI_HOUSE === "object" && AI_HOUSE && AI_HOUSE.start_date) || "2000-01-01";
   const ctx = { proposals: [] };
   const run = (name, input) => chatRunTool(env, name, input, today, ctx).then((r) => (r && !r.error ? r : null), () => null);
-  const [totals, uncat, budget, biggest, cats, worth] = await Promise.all([
+  // No net worth card (owner's request, 2026-12-22): the Ask screen shouldn't show it.
+  const [totals, uncat, budget, biggest, cats] = await Promise.all([
     run("get_totals", { from: month + "-01", to: today }),
     run("search_transactions", { uncategorized_only: true, from: start, limit: 1 }),
     run("budget_status", { month }),
     run("search_transactions", { from: month + "-01", to: today, sort: "largest", limit: 3 }),
     run("spending_by_category", { month }),
-    run("accounts_and_net_worth", {}),
   ]);
   const cards = [];
   const n = uncat ? Number(uncat.total_matching) || 0 : 0;
@@ -662,8 +662,6 @@ async function getAiChatStarters(req, env) {
     prompt: "What are we spending the most on this month, and how does it compare to last month?" });
   const big = biggest && Array.isArray(biggest.transactions) ? biggest.transactions.find((t) => t.direction === "money out") : null;
   if (big) cards.push({ id: "big", icon: "receipt", label: "Biggest charge", value: big.amount, sub: big.merchant, prompt: "What were our biggest charges this month?" });
-  if (worth && Array.isArray(worth.accounts) && worth.accounts.length && worth.net_worth) cards.push({ id: "worth", icon: "bank", label: "Net worth", value: String(worth.net_worth).replace(/^\+/, ""), sub: worth.accounts.length + (worth.accounts.length === 1 ? " account" : " accounts"),
-    prompt: "Break down our net worth by account." });
   return jsonRes({ today, cards: cards.slice(0, 6) });
 }
 
